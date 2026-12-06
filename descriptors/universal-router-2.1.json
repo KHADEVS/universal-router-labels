@@ -1230,7 +1230,8 @@
                     "fields": [
                       {
                         "interaction": {
-                          "to": "@.to",
+                          "calleePath": "@.to",
+                          "spenderPath": "@.from",
                           "signature": "execute(bytes,bytes[])",
                           "args": [
                             {
@@ -2613,7 +2614,8 @@
                     "fields": [
                       {
                         "interaction": {
-                          "to": "@.to",
+                          "calleePath": "@.to",
+                          "spenderPath": "@.from",
                           "signature": "execute(bytes,bytes[])",
                           "args": [
                             {
@@ -3988,7 +3990,8 @@
                     "fields": [
                       {
                         "interaction": {
-                          "to": "@.to",
+                          "calleePath": "@.to",
+                          "spenderPath": "@.from",
                           "signature": "execute(bytes,bytes[])",
                           "args": [
                             {

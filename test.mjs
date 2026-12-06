@@ -259,6 +259,15 @@ it('a sub-plan is read like the plan itself, and hides nothing', () => {
   // allowed to revert, as the interface uses it for partial fills
   assert.ok(shown(D20, tx('0xa1', [sub])).includes('Send: 1000 DAI'));
 });
+it('inside a sub-plan, 0x…01 is still the signer', () => {
+  // The router calls itself and keeps its lock, so the sender it maps 0x…01 to does not change.
+  const swap = v3(path(DAI, 500, USDC));
+  const swap21 = c.encode(['address', 'uint256', 'uint256', 'bytes', 'bool', 'uint256[]'], [FLAG_ME, 1000n * 10n ** 18n, 990n * 10n ** 6n, path(DAI, 500, USDC), true, []]);
+  for (const [d, to, s] of [[D12, R12, swap], [D20, R20, swap], [D21, R21, swap21]]) {
+    const sub = c.encode(['bytes', 'bytes[]'], ['0x00', [s]]);
+    assert.ok(shown(d, tx('0x21', [sub], { to })).includes('Recipient: You'));
+  }
+});
 it('sub-plans nested too deep are refused', () => {
   let sub = c.encode(['bytes', 'bytes[]'], ['0x00', [v3(path(DAI, 500, USDC))]]);
   for (let i = 0; i < 5; i++) sub = c.encode(['bytes', 'bytes[]'], ['0x21', [sub]]);

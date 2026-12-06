@@ -198,7 +198,7 @@ function embedded(params, payload, scope, env) {
 // A call the contract builds itself. Only calls to the contract being described are followed: the format is
 // looked up in the same descriptor, and the arguments are the decoded values, not bytes.
 function interaction(i, scope, env, out) {
-  const to = resolve(i.to, scope);
+  const to = i.callee ?? resolve(i.calleePath, scope);
   if (String(to).toLowerCase() !== scope.tx.to.toLowerCase()) refuse('interaction with another contract');
   if ((scope.depth ?? 0) >= MAX_DEPTH) refuse('interactions nested too deep');
   const wanted = FunctionFragment.from('function ' + i.signature).format('sighash');
@@ -207,8 +207,11 @@ function interaction(i, scope, env, out) {
   const fn = FunctionFragment.from('function ' + found[0]);
   // deep copy: prepare() replaces raw bytes by their decoded form
   const args = structuredClone(Object.fromEntries(fn.inputs.map((p, k) => [p.name, resolve(i.args[k].path, scope)])));
-  // the inner call carries no native value of its own
-  const inner = { ...scope, tx: { ...scope.tx, value: 0n }, args, local: undefined, index: undefined, depth: (scope.depth ?? 0) + 1 };
+  // What the called format reads as @.value and @.from is what the interaction names. Without them the call
+  // carries no value, and its sender is the contract that makes it.
+  const value = i.amountPath ? BigInt(resolve(i.amountPath, scope)) : BigInt(i.amount ?? 0);
+  const from = i.spenderPath ? resolve(i.spenderPath, scope) : i.spender ?? scope.tx.to;
+  const inner = { ...scope, tx: { ...scope.tx, value, from }, args, local: undefined, index: undefined, depth: (scope.depth ?? 0) + 1 };
   prepare(found[1].fields, inner.args);
   show(found[1].fields, inner, env, out);
 }

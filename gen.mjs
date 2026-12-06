@@ -188,9 +188,11 @@ export function build(version, chainId = 1) {
     '0x11': forwarded('v3PositionManager'),
     '0x12': forwarded('v3PositionManager'),
     '0x14': forwarded('v4PositionManager'),
-    // A sub-plan is the router calling its own execute(commands, inputs): the caller stays the signer.
+    // A sub-plan is the router calling its own execute(commands, inputs). The router keeps its lock through that
+    // call, so 0x…01 still means the signer: `spenderPath` hands the signer on as the sender of the inner call,
+    // which would otherwise be the router.
     '0x21': { '(bytes commands,bytes[] inputs)': { intent: 'Sub-plan', fields: [
-      { interaction: { to: '@.to', signature: 'execute(bytes,bytes[])', args: [{ path: '~.commands' }, { path: '~.inputs' }] } },
+      { interaction: { calleePath: '@.to', spenderPath: '@.from', signature: 'execute(bytes,bytes[])', args: [{ path: '~.commands' }, { path: '~.inputs' }] } },
     ] } },
     ...(v21 ? { '0x07': { '(address token,address recipient,uint256 portion)': { intent: 'Fee', fields: [
       percent('~.portion', 'Fee', 16), { path: '~.token', label: 'Fee Token', format: 'addressName', params: { types: ['token'] } }, recipient('~.recipient', 'Fee Recipient') ] } } } : {}),
