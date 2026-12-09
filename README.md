@@ -15,7 +15,7 @@ This is a proposal, not a registry entry: the draft is not merged, and no wallet
 
 ## Why
 
-Most Uniswap swaps reach the chain as one call to a Universal Router: `execute(commands, inputs, deadline)`. The swap, its recipient, its minimum and its fees are packed inside `commands` and `inputs`, which are not plain ABI data. A wallet that reads ERC-7730 descriptors can show the deadline and the native amount, and nothing else. On a hardware wallet that means signing the swap blind, unless the vendor wrote a decoder of its own.
+Most Uniswap swaps reach the chain as one call to a Universal Router: `execute(commands, inputs, deadline)`. The swap, its recipient, its minimum and its fees are packed inside `commands` and `inputs`, which are not plain ABI data. A wallet that reads ERC-7730 descriptors can show the deadline and the native amount, and nothing else. On a hardware wallet that means signing the swap blind, unless the vendor wrote a decoder of its own. Ledger's, run on the calls sampled here, reaches its review screens for 44 of 1,994 on Mainnet and none on six other chains: see [`ledger-plugin/`](ledger-plugin).
 
 The Ethereum clear-signing working group is extending ERC-7730 for calls like this one. Its [notes of 11 November 2026](https://github.com/ethereum/clear-signing-erc7730-registry/issues/3132) say that the Universal Routers can't be described until that extension merges, and that "the Uniswap labels still need an author: what the user actually reads". This repository is a first version of those labels, [offered to the group](https://github.com/ethereum/clear-signing-erc7730-registry/issues/3286#issuecomment-7184389602) for its call of 9 December.
 
