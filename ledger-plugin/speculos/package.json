@@ -1,0 +1,12 @@
+{
+  "name": "ledger-plugin-speculos",
+  "private": true,
+  "type": "module",
+  "description": "Router calls of the universal-router-labels sample, sent to Ledger's Ethereum app with the Uniswap plugin (Speculos, or a test device)",
+  "dependencies": {
+    "@ledgerhq/hw-app-eth": "7.14.0",
+    "@ledgerhq/hw-transport-node-hid": "6.33.5",
+    "@ledgerhq/hw-transport-node-speculos-http": "6.36.7",
+    "ethers": "6.13.4"
+  }
+}

@@ -25,6 +25,10 @@ Where the plugin stops on Mainnet, first reason only:
 
 On the six other chains every call stops at the start, at the same address check.
 
+## On Speculos
+
+Twelve of these calls were also sent to Ledger's Ethereum app 1.22.5 with the plugin, on Speculos ([`speculos/`](speculos)). With a plugin entry for the call, each outcome is the one the harness predicts. The four calls the plugin accepts show the same label and value pairs as here and are signed. Where the plugin stops, the app answers `0x6a80` with no screen, even with blind signing on. Ledger's JavaScript library (`@ledgerhq/hw-app-eth` 7.14) sends no plugin entry for routers 2.0 and 2.1, so a call resolved by it goes to blind signing.
+
 ## What a device has to handle
 
 The same calls, measured for any wallet that shows them in full:
@@ -62,6 +66,6 @@ node ledger-plugin/compare.mjs ledger-plugin/replay-mainnet.jsonl.gz ledger-plug
 
 ## What this does not cover
 
-- It is not a device. The Ethereum app's own steps before the plugin are not run: in particular the CAL data that routes a contract and a selector to the plugin.
+- It is not a device. The Ethereum app's own steps before the plugin are not run here, in particular the CAL data that routes a contract and a selector to the plugin. [`speculos/`](speculos) runs them on Speculos for 12 calls.
 - Every token is given to the plugin as unknown, so the 44 calls it accepts show a warning and amounts without decimals. On a device the CAL knows most tokens: that changes what the screens say, not whether the plugin accepts the call.
 - Open pull requests [#38](https://github.com/LedgerHQ/app-plugin-uniswap/pull/38), [#39](https://github.com/LedgerHQ/app-plugin-uniswap/pull/39) and [#40](https://github.com/LedgerHQ/app-plugin-uniswap/pull/40) (July 2026) add other chains, longer routes, `V4_SWAP` and the 2.1 layout. They are not merged and were not run here. Their description measures 9.1% of production Uniswap traffic for version 1.5.1, on a sample of its own.
