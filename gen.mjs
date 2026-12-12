@@ -1,6 +1,6 @@
-// Writes one descriptor per router generation, in the syntax of the draft "Custom Encoding Layout for ERC-7730"
-// (ethereum/ERCs#1925). 2.0 and 2.1+ need separate files: 2.1 widened the command mask and added per-hop price
-// limits in the middle of several tuples.
+// Writes one descriptor per router generation, in the syntax of ERC-7730 2.2.0 as drafted in ethereum/ERCs#1925,
+// which brings custom encoding layouts into ERC-7730 itself. 2.0 and 2.1+ need separate files: 2.1 widened the
+// command mask and added per-hop price limits in the middle of several tuples.
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -43,23 +43,27 @@ const payer = { path: '~.payerIsUser', label: 'Paid by you', format: 'raw', visi
 const percent = (path, label, decimals) => ({ path, label, format: 'unit', params: { base: '%', decimals, prefix: false } });
 
 // token (20) | fee (3) | token (20) | fee (3) | token (20) ... A length other than 20 + 23n is an error, which is
-// what stops an appended address from being shown as the output token (registry#3136).
+// what stops an appended address from being shown as the output token (registry#3136). The entries carry no label
+// or format, so they are decoded and not shown: the amounts read them through `tokenPath`.
 const packedPath = {
   path: '~.path', format: 'customEncoding',
   params: {
     type: 'object',
     entries: [
-      { name: 'first', schema: { type: 'address', bytes: 20 }, visible: 'never' },
+      { name: 'first', schema: { type: 'packed_address', length: 20 } },
       {
-        name: 'hops', visible: 'never',
+        name: 'hops',
         schema: { type: 'sequence', element: { type: 'object', entries: [
-          { name: 'fee', schema: { type: 'uint', bytes: 3 } },
-          { name: 'token', schema: { type: 'address', bytes: 20 } },
+          { name: 'fee', schema: { type: 'packed_uint', length: 3 } },
+          { name: 'token', schema: { type: 'packed_address', length: 20 } },
         ] } },
       },
     ],
   },
 };
+// one byte per command or action, as many as there are inputs
+const tags = (path) => ({ path, visible: 'never', format: 'customEncoding', params: { type: 'sequence', element: { type: 'packed_uint', length: 1 } } });
+const SCHEMA = 'https://eips.ethereum.org/assets/eip-7730/erc7730-v2.2.0.schema.json';
 const V3_FIRST = '~.path.first', V3_LAST = '~.path.hops.[-1].token';
 
 const POOL = '(address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) poolKey';
@@ -164,7 +168,7 @@ export function build(version, chainId = 1) {
     '0x0e': { '(address owner,address token,uint256 minBalance)': { intent: 'Check', fields: [
       amount('~.minBalance', 'Require Balance of', '~.token'), { path: '~.owner', label: 'Owner', format: 'addressName', params: { types: ['eoa', 'contract'] } } ] } },
     '0x10': { '(bytes actions,bytes[] params)': { intent: 'Swap', fields: [
-      { path: '~.actions', visible: 'never', format: 'customEncoding', params: { type: 'sequence', element: { type: 'uint', bytes: 1 } } },
+      tags('~.actions'),
       { path: '~.params.[]', label: 'Pool action', switch: { expression: { path: '~.actions.[$index]' }, cases: actions } },
     ] } },
     '0x03': { '(((address token,uint160 amount,uint48 expiration,uint48 nonce)[] details,address spender,uint256 sigDeadline) permit,bytes signature)': {
@@ -227,12 +231,12 @@ export function build(version, chainId = 1) {
   const mask = v21 ? '0x7f' : version === '1.0' ? '0x1f' : '0x3f';
 
   const fields = [
-    { path: '#.commands', visible: 'never', format: 'customEncoding', params: { type: 'sequence', element: { type: 'uint', bytes: 1 } } },
+    tags('#.commands'),
     { path: '#.inputs.[]', label: 'Step', switch: { expression: { path: '#.commands.[$index]', mask }, cases } },
   ];
   const native = { path: '@.value', label: 'Native Amount', format: 'amount', visible: { ifNotIn: [0] } };
   return {
-    $schema: 'https://eips.ethereum.org/assets/eip-7730/erc7730-non-abi-dispatch.schema.json',
+    $schema: SCHEMA,
     context: { $id: `Uniswap Universal Router ${version}`, contract: { deployments: chainId === 1 ? DEPLOYMENTS[version] : [] } },
     metadata: { owner: 'Uniswap Labs', contractName: 'Universal Router', info: { url: 'https://uniswap.org/' },
       ...(older ? {} : { constants: { v3PositionManager: POSITION_MANAGERS[chainId].v3, v4PositionManager: POSITION_MANAGERS[chainId].v4 } }) },
@@ -249,10 +253,13 @@ export function build(version, chainId = 1) {
 }
 
 // The v4 position manager: modifyLiquidities(unlockData, deadline), called directly or through the router's command
-// 0x14. `unlockData` is bytes that hold abi.encode(bytes actions, bytes[] params), which takes the `abi` node of the
-// fuller draft (forshtat/ERCs#14). Actions on an existing position name no pool, so their amounts stay raw, as in
-// the registry's descriptor for the v3 position manager. In this contract 0x…01 is the caller and 0x…02 the
-// position manager itself.
+// 0x14. `unlockData` is bytes that hold abi.encode(bytes actions, bytes[] params). ERC-7730 2.2.0 has no layout node
+// for ABI-encoded bytes: only a `switch` case decodes its payload as a tuple. The switch reads the first word of
+// `unlockData`, which the contract requires to be 0x40 (strict encoding, CalldataDecoder.decodeActionsRouterParams),
+// so its single case is also a check that the contract makes. Actions on an existing position name no pool, so
+// their amounts stay raw, as in the registry's descriptor for the v3 position manager. In this contract 0x…01 is the
+// caller and 0x…02 the position manager itself.
+const STRICT_HEAD = '0x' + '40'.padStart(64, '0');
 export function buildPositions(chainId = 1) {
   const raw = (path, label) => ({ path, label, format: 'raw' });
   const ticker = (path, label = 'Token') => ({ path, label, format: 'tokenTicker' });
@@ -292,16 +299,17 @@ export function buildPositions(chainId = 1) {
     $default: 'reject',
   };
   return {
-    $schema: 'https://eips.ethereum.org/assets/eip-7730/erc7730-non-abi-dispatch.schema.json',
+    $schema: SCHEMA,
     context: { $id: 'Uniswap v4 Position Manager', contract: { deployments: [{ chainId, address: POSITION_MANAGERS[chainId].v4 }] } },
     metadata: { owner: 'Uniswap Labs', contractName: 'PositionManager', info: { url: 'https://uniswap.org/' } },
     display: { formats: {
       'modifyLiquidities(bytes unlockData,uint256 deadline)': { $id: 'modify liquidities', intent: 'Manage liquidity', fields: [
-        { path: '#.unlockData', visible: 'never', format: 'customEncoding', params: { type: 'abi', entries: [
-          { name: 'actions', schema: { type: 'bytes', format: 'customEncoding', params: { type: 'sequence', element: { type: 'uint', bytes: 1 } } } },
-          { name: 'params', schema: { type: 'array', element: { type: 'bytes' } } },
-        ] } },
-        { path: '#.unlockData.params.[]', label: 'Step', switch: { expression: { path: '#.unlockData.actions.[$index]' }, cases: actions } },
+        { path: '#.unlockData', switch: { expression: { path: '#.unlockData.[0:32]' }, cases: {
+          [STRICT_HEAD]: { '(bytes actions,bytes[] params)': { fields: [
+            tags('~.actions'),
+            { path: '~.params.[]', label: 'Step', switch: { expression: { path: '~.actions.[$index]' }, cases: actions } },
+          ] } },
+        } } },
         { path: '#.deadline', label: 'Valid Until', format: 'date', params: { encoding: 'timestamp' } },
       ] },
     } },

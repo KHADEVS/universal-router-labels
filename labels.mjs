@@ -53,7 +53,9 @@ out.push('## The v4 position manager', '',
   'Generated from `descriptors/v4-position-manager.json`, for `modifyLiquidities`: called directly, or by the router for command `0x14`.',
   `A call starts with **${pmTop.intent}**, then one group per action, and **Valid Until**. Here \`0x…01\` is the caller, which is the router when the call comes through it.`, '',
   '| Action | Group | Fields |', '|---|---|---|');
-for (const [code, c] of Object.entries(pmTop.fields.find((f) => f.switch).switch.cases)) if (code !== '$default') out.push(row(code, PM_ACTIONS[code], Object.values(c)[0]));
+// the actions sit in the one case of the switch on the first word of unlockData, the tuple (actions, params)
+const unlock = Object.values(Object.values(pmTop.fields.find((f) => f.switch).switch.cases)[0])[0];
+for (const [code, c] of Object.entries(unlock.fields.find((f) => f.switch).switch.cases)) if (code !== '$default') out.push(row(code, PM_ACTIONS[code], Object.values(c)[0]));
 out.push('', 'Any other action: refused.', '',
   '## Choices worth a second opinion', '',
   '- **Minimum Output** on a swap, **Minimum to Receive** only on a step that pays the user. A swap can pay the router first, with a fee taken after it.',

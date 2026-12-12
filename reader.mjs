@@ -1,4 +1,5 @@
-// A small reader for the part of the draft these descriptors use. It refuses (throws) instead of guessing.
+// A small reader for the part of ERC-7730 2.2.0 (ethereum/ERCs#1925, a draft) that these descriptors use. It
+// refuses (throws) instead of guessing.
 import { AbiCoder, FunctionFragment, ParamType, getAddress, id } from 'ethers';
 const coder = AbiCoder.defaultAbiCoder();
 
@@ -22,36 +23,21 @@ function layout(node, cur) {
   const take = (n) => { if (cur.pos + n > cur.buf.length) refuse('custom encoding: not enough bytes'); const b = cur.buf.subarray(cur.pos, cur.pos + n); cur.pos += n; return b; };
   const hex = (b) => '0x' + b.toString('hex');
   switch (node.type) {
-    case 'uint': return BigInt(hex(take(node.bytes)));
-    case 'address': { const b = take(node.bytes); if (node.bytes === 32 && b.subarray(0, 12).some((x) => x)) refuse('dirty address'); return hex(b.subarray(-20)); }
-    case 'sequence': { const out = []; while (cur.pos < cur.buf.length) out.push(layout(node.element, cur)); return out; }
-    case 'object': return Object.fromEntries(node.entries.map((e) => [e.name, layout(e.schema, cur)]));
-    // what abi.encode produces, without a selector: the rest of the buffer (forshtat/ERCs#14)
-    case 'abi': {
-      const rest = hex(cur.buf.subarray(cur.pos)); cur.pos = cur.buf.length;
-      let values;
-      try { values = coder.decode(node.entries.map((e) => abiType(e.schema)), rest); } catch { refuse('custom encoding: not the ABI encoding expected'); }
-      return Object.fromEntries(node.entries.map((e, i) => [e.name, fromAbi(e.schema, values[i])]));
+    case 'packed_uint': return BigInt(hex(take(node.length)));
+    // 32 bytes: an ABI word, whose 12 high bytes must be zero
+    case 'packed_address': { const b = take(node.length); if (node.length === 32 && b.subarray(0, 12).some((x) => x)) refuse('dirty address'); return hex(b.subarray(-20)); }
+    case 'sequence': {
+      const out = [];
+      while (cur.pos < cur.buf.length) { const at = cur.pos; out.push(layout(node.element, cur)); if (cur.pos === at) refuse('custom encoding: an element reads no byte'); }
+      return out;
     }
+    case 'object': return Object.fromEntries(node.entries.map((e) => {
+      if (!e.schema) refuse('custom encoding: an entry without a schema');
+      if (e.offset) take(e.offset);
+      return [e.name, layout(e.schema, cur)];
+    }));
     default: refuse('layout ' + node.type);
   }
-}
-// the Solidity type an entry of an `abi` node stands for
-function abiType(s) {
-  switch (s.type) {
-    case 'address': case 'bool': case 'string': return s.type;
-    case 'uint': case 'int': return s.type + s.bytes * 8;
-    case 'bytes': return s.length ? 'bytes' + s.length : 'bytes';
-    case 'array': return abiType(s.element) + (s.count ? `[${s.count}]` : '[]');
-    case 'abi': return `tuple(${s.entries.map((e) => abiType(e.schema)).join(',')})`;
-    default: refuse('abi entry ' + s.type);
-  }
-}
-function fromAbi(s, v) {
-  if (s.type === 'array') return [...v].map((x) => fromAbi(s.element, x));
-  if (s.type === 'abi') return Object.fromEntries(s.entries.map((e, i) => [e.name, fromAbi(e.schema, v[i])]));
-  if (s.type === 'bytes' && s.format === 'customEncoding') return customEncoding(s.params, v); // bytes with a layout of their own
-  return v;
 }
 function customEncoding(params, hexValue) {
   const cur = { buf: Buffer.from(hexValue.slice(2), 'hex'), pos: 0 };
@@ -62,7 +48,14 @@ function customEncoding(params, hexValue) {
 
 // --- paths ------------------------------------------------------------------------------------------------------
 // #. = function arguments, ~. = payload of the current case, @. = transaction. `.[$index]` is the position in the
-// iteration that the current field belongs to.
+// iteration that the current field belongs to. `.[a:b]` is a slice: of the bytes of a byte string, or of a list.
+const SLICE = /^(-?\d*):(-?\d*)$/;
+const isSlice = (path) => SLICE.test(path.match(/\.\[([^\]]*)\]$/)?.[1] ?? '');
+function slice(v, a, b) {
+  if (typeof v === 'string' && /^0x([0-9a-f]{2})*$/i.test(v)) return '0x' + Buffer.from(v.slice(2), 'hex').subarray(a, b).toString('hex');
+  if (Array.isArray(v)) return v.slice(a, b);
+  refuse('slice of a value that is neither bytes nor a list');
+}
 function resolve(path, scope) {
   let root, rest;
   if (path.startsWith('#.')) [root, rest] = [scope.args, path.slice(2)];
@@ -75,7 +68,8 @@ function resolve(path, scope) {
     const m = part.match(/^\[(.*)\]$/);
     if (!m) vals = vals.map((v) => (v && typeof v === 'object' && part in v ? v[part] : refuse('path ' + path)));
     else if (m[1] === '') vals = vals.flatMap((v) => v);
-    else { const i = m[1] === '$index' ? scope.index : Number(m[1]); vals = vals.map((v) => { const x = v.at(i); if (x === undefined) refuse('index out of range in ' + path); return x; }); }
+    else if (SLICE.test(m[1])) { const [a, b] = m[1].split(':').map((x) => (x === '' ? undefined : Number(x))); vals = vals.map((v) => slice(v, a, b)); }
+    else { if (m[1] !== '$index' && !/^-?\d+$/.test(m[1])) refuse('path ' + path); const i = m[1] === '$index' ? scope.index : Number(m[1]); vals = vals.map((v) => { const x = v.at(i); if (x === undefined) refuse('index out of range in ' + path); return x; }); }
   }
   return rest.includes('[]') ? vals : vals[0];
 }
@@ -155,29 +149,46 @@ function prepare(fields, root) {
     root[name] = customEncoding(f.params, root[name]);
   }
 }
+// An integer, an address or a boolean matches the key of the same value, at any width. A byte string, here a slice,
+// matches only the key with exactly the same bytes.
 function pick(sw, scope) {
-  let v = resolve(sw.expression.path, scope);
-  if (sw.expression.mask) v = BigInt(v) & BigInt(sw.expression.mask);
-  const c = sw.cases[key(v)] ?? sw.cases.$default;
-  if (c === undefined || c === 'reject') refuse('no case for ' + key(v) + ' in ' + sw.expression.path);
+  const path = typeof sw.expression === 'string' ? sw.expression : sw.expression.path;
+  if (path === undefined) refuse('switch expression without a path');
+  let v = resolve(path, scope), k;
+  const keys = Object.keys(sw.cases).filter((x) => x !== '$default');
+  if (isSlice(path)) {
+    if (sw.expression.mask) refuse('mask on a byte string');
+    v = v.toLowerCase(); k = keys.find((x) => x.toLowerCase() === v);
+  } else {
+    if (typeof v === 'string' && !/^0x[0-9a-f]+$/i.test(v)) refuse('switch on a value that is not a number');
+    if (sw.expression.mask) v = BigInt(v) & BigInt(sw.expression.mask);
+    v = BigInt(v); k = keys.find((x) => BigInt(x) === v); v = key(v);
+  }
+  const c = k === undefined ? sw.cases.$default : sw.cases[k];
+  if (c === undefined || c === 'reject') refuse('no case for ' + v + ' in ' + path);
   return c;
+}
+// What a case does with its payload: decode it as a tuple and show the case's fields, show it with a format, or
+// show it with the descriptor of the contract it calls. A tuple case without an intent adds its fields where the
+// switch is. Paths in the params of a format case resolve where the switch is: such a case decodes nothing (the
+// draft says they resolve "as in the case's own fields", see README).
+function showCase(c, payload, f, scope, env, out) {
+  if (c.format === 'calldata') { out.push({ ...embedded(c.params, payload, scope, env), group: f.label }); return; }
+  if (c.format) { out.push({ label: f.label, value: format({ ...f, ...c }, payload, scope, env) }); return; }
+  const [signature, spec] = Object.entries(c)[0];
+  if (!signature.startsWith('(') || !spec.fields) refuse('case ' + signature);
+  const inner = { ...scope, local: decodeTuple(ParamType.from(`tuple${signature}`).components, payload) };
+  prepare(spec.fields, inner.local);
+  if (spec.intent === undefined) { show(spec.fields, inner, env, out); return; }
+  const step = []; show(spec.fields, inner, env, step);
+  out.push({ label: spec.intent, group: f.label, steps: step });
 }
 function showSwitch(f, scope, env, out) {
   const value = resolve(f.path, scope);
-  if (!f.path.endsWith('.[]')) { const c = pick(f.switch, scope); out.push({ label: f.label, value: format({ ...f, ...c }, value, scope, env) }); return; }
+  if (!f.path.endsWith('.[]')) { showCase(pick(f.switch, scope), value, f, scope, env, out); return; }
   const tags = resolve(f.switch.expression.path.replace('.[$index]', ''), scope);
   if (tags.length !== value.length) refuse('as many tags as inputs expected'); // the router reverts (LengthMismatch)
-  value.forEach((payload, index) => {
-    const inner = { ...scope, index };
-    const picked = pick(f.switch, inner);
-    if (picked.format === 'calldata') { out.push({ ...embedded(picked.params, payload, inner, env), group: f.label }); return; }
-    const [signature, spec] = Object.entries(picked)[0];
-    const params = ParamType.from(`tuple${signature}`).components;
-    inner.local = decodeTuple(params, payload);
-    prepare(spec.fields, inner.local);
-    const step = []; show(spec.fields, inner, env, step);
-    out.push({ label: spec.intent, group: f.label, steps: step });
-  });
+  value.forEach((payload, index) => { const inner = { ...scope, index }; showCase(pick(f.switch, inner), payload, f, inner, env, out); });
 }
 
 const MAX_DEPTH = 4;

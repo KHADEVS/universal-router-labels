@@ -1,6 +1,6 @@
 # Labels for the Uniswap Universal Router
 
-What a wallet should show when someone signs a Universal Router call, written as ERC-7730 descriptors in the syntax of the draft [Custom Encoding Layout](https://github.com/ethereum/ERCs/pull/1925) (read at `assets/erc-0000`, commit `886bdb5` of 2026-12-06), and checked against real Mainnet transactions.
+What a wallet should show when someone signs a Universal Router call, written as ERC-7730 2.2.0 descriptors and checked against real Mainnet transactions. 2.2.0 is the draft of [ethereum/ERCs#1925](https://github.com/ethereum/ERCs/pull/1925), read at commit `23ec047` of 2026-12-12: it brings custom encoding layouts into ERC-7730 itself. The descriptors were first written for the separate draft that preceded it (commit `886bdb5` of 2026-12-06), and ported with no change to any label.
 
 This is a proposal, not a registry entry: the draft is not merged, and no wallet supports it yet.
 
@@ -9,9 +9,9 @@ This is a proposal, not a registry entry: the draft is not merged, and no wallet
 | Router generations described | 4: the first one, 1.2, 2.0, and 2.1 with 2.2 |
 | Mainnet calls that render | 1,994 of 1,994 sampled |
 | Calls on six other chains | 1,831 of 1,831 sampled |
-| Cases published as data | 98; a wallet must refuse 30 of them |
+| Cases published as data | 100; a wallet must refuse 32 of them |
 | Already in front of the registry | a fix for its UniswapX descriptors, [pull request 3293](https://github.com/ethereum/clear-signing-erc7730-registry/pull/3293) |
-| Wallets that read these files | none yet: the extension is a draft |
+| Wallets that read these files | none yet: 2.2.0 is a draft |
 
 ## Why
 
@@ -79,22 +79,23 @@ The command tables and masks of the two older generations were read in the verif
 
 Described: the two v2 and two v3 swaps, `V4_SWAP` with its 9 actions, Permit2 permits and transfers (single and batch), `SWEEP`, `TRANSFER`, both fee portions, wrap and unwrap, the balance check, pool creation, sub-plans, and on 2.1+ `executeSigned` and the Across deposit. The calls the router forwards to the position managers are shown with those contracts' own descriptors: the registry's for v3 (permit, then decreaseLiquidity, collect and burn), and `descriptors/v4-position-manager.json` for v4.
 
-The v4 position manager needs more than the draft: `unlockData` is bytes that hold an ABI-encoded tuple, which takes the `abi` node of [forshtat/ERCs#14](https://github.com/forshtat/ERCs/pull/14). Its descriptor is written in that fuller syntax, and covers every action of `modifyLiquidities`, for direct calls too.
+The v4 position manager's `unlockData` is bytes that hold an ABI-encoded tuple, `(bytes actions, bytes[] params)`. 2.2.0 has no layout node for ABI data inside bytes: only a `switch` case decodes its payload as a tuple. So the descriptor switches on the first word of `unlockData`, `#.unlockData.[0:32]`, with a single case, `0x00…40`. The contract requires that word (strict encoding, `CalldataDecoder.decodeActionsRouterParams`), so a looser encoding, which it would revert, is refused rather than shown. The descriptor covers every action of `modifyLiquidities`, for direct calls too.
 
 ## Checks
 
-- The four router descriptors are valid against the draft's schema, with its ten examples as a control. The position manager's is valid against the schema of the fuller draft.
+- The five descriptors are valid against the draft's 2.2.0 schema (`erc7730-v2.2.0.schema.json`), with its examples as a control: 11 of 12 are valid, and the twelfth, `example-include.json`, only adds to the file it includes, so it is skipped.
+- **The port to 2.2.0 changed no label.** Every call of both samples (3,825) renders exactly as before it, and so do 390 recent direct `modifyLiquidities` calls to the v4 position manager on Mainnet, Optimism and Unichain, taken from Blockscout for that check and not kept here. Three descriptors broken on purpose give 391, 281 and 281 differences on the same calls. The 74 earlier cases and the 24 registry tests are unchanged.
 - The 1,994 transactions render. The survey was decoded a second time with ethers.
 - **Labels against receipts.** For the 681 transactions with a limit, 619 succeeded. In plans with a single swap, the token labelled as sent left the signer (259 of 259, never more than labelled) and the token labelled as received reached them (389 of 389, never less than labelled). ERC-20 legs only: native amounts are not in the logs. Three descriptors broken on purpose give 423, 56 and 9 differences.
-- 46 tests with transactions built to mislead: an address appended to a packed path, output sent elsewhere, a 99% fee after the swap, a permit inside the plan, a hook, more commands than inputs, unknown commands, a recipient hidden in a sub-plan, `0x…01` inside a sub-plan, a bridge deposit whose recipient is `0x…01`, a v3 position permit for someone other than the router, a v4 position whose owner is `0x…01`, a command byte that means a swap on one router and a sub-plan on the next.
-- `registry-tests/` holds 24 of the real transactions in the test format of the ERC-7730 registry (raw transaction, token data, expected display), valid against its schema, for the day a runner supports the extension.
-- `cases/` holds the calls built to mislead as data: 74 cases, 30 of which must be refused, each with the call and what a careful wallet shows. With the 24 real transactions that is 98 cases a reader in any language can run ([format](cases/README.md)).
+- 47 tests with transactions built to mislead: an address appended to a packed path, output sent elsewhere, a 99% fee after the swap, a permit inside the plan, a hook, more commands than inputs, unknown commands, a recipient hidden in a sub-plan, `0x…01` inside a sub-plan, a bridge deposit whose recipient is `0x…01`, a v3 position permit for someone other than the router, a v4 position whose owner is `0x…01`, a position call encoded more loosely than the position manager accepts, a command byte that means a swap on one router and a sub-plan on the next.
+- `registry-tests/` holds 24 of the real transactions in the test format of the ERC-7730 registry (raw transaction, token data, expected display), valid against its schema, for the day a runner supports 2.2.0.
+- `cases/` holds the calls built to mislead as data: 76 cases, 32 of which must be refused, each with the call and what a careful wallet shows. With the 24 real transactions that is 100 cases a reader in any language can run ([format](cases/README.md)).
 
 ## What we learned
 
 **1. Routers 2.0 and 2.1+ need separate descriptors.** 2.1 widened the command mask from `0x3f` to `0x7f` and added `minHopPriceX36` in the middle of the v4 tuples. Of the 33 calls with a v4 multi-hop swap sent to 2.1 routers, 30 are accepted by the 2.0 descriptor, all with wrong amounts, and 3 are refused. The other way round, all 50 are refused (`survey/wrong-version.mjs`). A test shows 1 ETH displayed as 0.00000000000000064 ETH. With the `0x3f` mask on a 2.1 router, command `0x40` (Across deposit) is read as a v3 swap. The same holds further back: the first router reads five bits of a command, so the byte `0x21` is a v3 swap there and a sub-plan from 1.2 on.
 
-**2. The token of a v4 amount depends on `zeroForOne`**, in 1,776 of the 1,994 transactions. A `switch` whose cases are `{format, params}` does it, one of the case forms the draft lists.
+**2. The token of a v4 amount depends on `zeroForOne`**, in 1,776 of the 1,994 transactions. A `switch` whose cases are `{format, params}` does it, one of the case forms the draft lists. Its `tokenPath` reads the pool key of the action, `~.swap.poolKey.currency0`. The draft says that paths in such a case "resolve as in the case's own `fields`", where `~` is "the case's decoded payload", but a `{format, params}` case decodes nothing. The reader here takes `~` to be what it is where the switch sits, the decoded action, as the earlier draft was read. If `~` were the payload itself, the amount, `tokenPath` could not reach the pool key from there. The draft does not settle it yet.
 
 **3. "Minimum to Receive" is wrong on a swap that pays the router first.** A fee can be taken afterwards ([example](https://etherscan.io/tx/0xa1b169fea59f5385f271d64b04fcc2c7685effc2751cdf0c96c5d977a6db3cdd): swap minimum 247.36 USDT, the signer received 244.63). Here the swap says "Minimum Output", and "Minimum to Receive" is kept for steps that pay the user.
 
@@ -119,12 +120,12 @@ The wording of every label, command by command, is in [LABELS.md](LABELS.md).
 ```
 npm ci
 npm test                                  # descriptors, traps, the cases as data, the whole sample
-node schema-check.mjs <ERCs>/assets/erc-0000 [<the same folder of forshtat/ERCs#14>]
+node schema-check.mjs <ERCs of #1925>/assets/erc-7730
 node controls.mjs survey/sample.json survey/limited.json   # reads receipts from a public node
 node registry-tests.mjs survey/sample.json survey/limited.json <registry>/specs/erc7730-tests-v2.schema.json
 ```
 
-`gen.mjs` writes the descriptors, `labels.mjs` the table of labels, `reader.mjs` is the reader (about 150 lines, it refuses instead of guessing), `survey/` holds the sample and how it was taken.
+`gen.mjs` writes the descriptors, `labels.mjs` the table of labels, `reader.mjs` is the reader (about 240 lines, it refuses instead of guessing), `survey/` holds the sample and how it was taken.
 
 ## Not done
 

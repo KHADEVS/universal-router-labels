@@ -1,5 +1,5 @@
 {
-  "$schema": "https://eips.ethereum.org/assets/eip-7730/erc7730-non-abi-dispatch.schema.json",
+  "$schema": "https://eips.ethereum.org/assets/eip-7730/erc7730-v2.2.0.schema.json",
   "context": {
     "$id": "Uniswap Universal Router 1.0",
     "contract": {
@@ -41,8 +41,8 @@
             "params": {
               "type": "sequence",
               "element": {
-                "type": "uint",
-                "bytes": 1
+                "type": "packed_uint",
+                "length": 1
               }
             }
           },
@@ -68,14 +68,12 @@
                             {
                               "name": "first",
                               "schema": {
-                                "type": "address",
-                                "bytes": 20
-                              },
-                              "visible": "never"
+                                "type": "packed_address",
+                                "length": 20
+                              }
                             },
                             {
                               "name": "hops",
-                              "visible": "never",
                               "schema": {
                                 "type": "sequence",
                                 "element": {
@@ -84,15 +82,15 @@
                                     {
                                       "name": "fee",
                                       "schema": {
-                                        "type": "uint",
-                                        "bytes": 3
+                                        "type": "packed_uint",
+                                        "length": 3
                                       }
                                     },
                                     {
                                       "name": "token",
                                       "schema": {
-                                        "type": "address",
-                                        "bytes": 20
+                                        "type": "packed_address",
+                                        "length": 20
                                       }
                                     }
                                   ]
@@ -166,14 +164,12 @@
                             {
                               "name": "first",
                               "schema": {
-                                "type": "address",
-                                "bytes": 20
-                              },
-                              "visible": "never"
+                                "type": "packed_address",
+                                "length": 20
+                              }
                             },
                             {
                               "name": "hops",
-                              "visible": "never",
                               "schema": {
                                 "type": "sequence",
                                 "element": {
@@ -182,15 +178,15 @@
                                     {
                                       "name": "fee",
                                       "schema": {
-                                        "type": "uint",
-                                        "bytes": 3
+                                        "type": "packed_uint",
+                                        "length": 3
                                       }
                                     },
                                     {
                                       "name": "token",
                                       "schema": {
-                                        "type": "address",
-                                        "bytes": 20
+                                        "type": "packed_address",
+                                        "length": 20
                                       }
                                     }
                                   ]
@@ -715,8 +711,8 @@
             "params": {
               "type": "sequence",
               "element": {
-                "type": "uint",
-                "bytes": 1
+                "type": "packed_uint",
+                "length": 1
               }
             }
           },
@@ -742,14 +738,12 @@
                             {
                               "name": "first",
                               "schema": {
-                                "type": "address",
-                                "bytes": 20
-                              },
-                              "visible": "never"
+                                "type": "packed_address",
+                                "length": 20
+                              }
                             },
                             {
                               "name": "hops",
-                              "visible": "never",
                               "schema": {
                                 "type": "sequence",
                                 "element": {
@@ -758,15 +752,15 @@
                                     {
                                       "name": "fee",
                                       "schema": {
-                                        "type": "uint",
-                                        "bytes": 3
+                                        "type": "packed_uint",
+                                        "length": 3
                                       }
                                     },
                                     {
                                       "name": "token",
                                       "schema": {
-                                        "type": "address",
-                                        "bytes": 20
+                                        "type": "packed_address",
+                                        "length": 20
                                       }
                                     }
                                   ]
@@ -840,14 +834,12 @@
                             {
                               "name": "first",
                               "schema": {
-                                "type": "address",
-                                "bytes": 20
-                              },
-                              "visible": "never"
+                                "type": "packed_address",
+                                "length": 20
+                              }
                             },
                             {
                               "name": "hops",
-                              "visible": "never",
                               "schema": {
                                 "type": "sequence",
                                 "element": {
@@ -856,15 +848,15 @@
                                     {
                                       "name": "fee",
                                       "schema": {
-                                        "type": "uint",
-                                        "bytes": 3
+                                        "type": "packed_uint",
+                                        "length": 3
                                       }
                                     },
                                     {
                                       "name": "token",
                                       "schema": {
-                                        "type": "address",
-                                        "bytes": 20
+                                        "type": "packed_address",
+                                        "length": 20
                                       }
                                     }
                                   ]

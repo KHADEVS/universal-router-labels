@@ -188,8 +188,19 @@ it('v4 position: adding to a position is shown raw, though the router would reve
 });
 it('v4 position: an action the position manager does not have, or bytes that are no ABI encoding, are refused', () => {
   refused(D20, tx('0x14', [liquidity('0x06', ['0x'])]), /no case for 0x06/);
-  refused(D20, tx('0x14', [manager.encodeFunctionData('modifyLiquidities', ['0x1234', 1795600000n])]), /not the ABI encoding/);
+  refused(D20, tx('0x14', [manager.encodeFunctionData('modifyLiquidities', ['0x1234', 1795600000n])]), /no case for 0x1234 in #\.unlockData/);
   refused(D20, tx('0x14', ['0xdeadbeef' + '00'.repeat(64)]), /unknown selector/);
+});
+it('v4 position: unlockData is read only in the strict encoding that the position manager requires', () => {
+  const words = strip(c.encode(['bytes', 'bytes[]'], ['0x02', [mint(ME)]])).match(/.{64}/g);
+  const word = (n) => n.toString(16).padStart(64, '0');
+  // the same values with a gap after the two offsets: valid ABI, which decodeActionsRouterParams refuses
+  const loose = '0x' + [word(0x60n), word(BigInt('0x' + words[1]) + 32n), word(0n), ...words.slice(2)].join('');
+  const [actions, params] = c.decode(['bytes', 'bytes[]'], loose);
+  assert.equal(actions, '0x02'); assert.deepEqual([...params], [mint(ME)]);
+  refused(D20, tx('0x14', [manager.encodeFunctionData('modifyLiquidities', [loose, 1795600000n])]), /no case for 0x0{62}60 in #\.unlockData\.\[0:32\]/);
+  // the strict first word, then no ABI encoding
+  refused(D20, tx('0x14', [manager.encodeFunctionData('modifyLiquidities', ['0x' + word(0x40n) + 'ff'.repeat(32), 1795600000n])]), /does not decode/);
 });
 it('v4 position: called directly, 0x…01 is the signer and 0x…02 the position manager', () => {
   const direct = flat(render(DPM, { from: ME, to: V4_POSITIONS, value: 0n, input: liquidity('0x0214', [mint(FLAG_ME), pair(USDC, FLAG_ROUTER)]) }, env));
