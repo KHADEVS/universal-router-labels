@@ -95,6 +95,10 @@ export function build(version, chainId = 1) {
   const hop = v21 ? ',uint256[] minHopPriceX36' : '';
   const single = v21 ? ',uint256 minHopPriceX36' : '';
   const multi = v21 ? ',uint256[] minHopPriceX36' : '';
+  // The minimum of SWEEP. The first router decodes it with abi.decode as a uint256. From 1.2 on, the router reads it
+  // in assembly into a uint160 and checks only those 160 bits: read as a uint256, a word with higher bits set would
+  // show a floor the router does not apply (README, point 10).
+  const sweepMinimum = version === '1.0' ? 'uint256' : 'uint160';
 
   const actions = {
     '0x06': { [`((${POOL},bool zeroForOne,uint128 amountIn,uint128 amountOutMinimum${single},bytes hookData) swap)`]: {
@@ -144,7 +148,7 @@ export function build(version, chainId = 1) {
         amount('~.amountOut', 'Receive', V3_FIRST),
         recipient(), payer ] } },
     '0x02': { '(address token,address recipient,uint160 amount)': { intent: 'Send', fields: [ amount('~.amount', 'Send', '~.token'), recipient() ] } },
-    '0x04': { '(address token,address recipient,uint256 amountMinimum)': { intent: 'Collect', fields: [
+    '0x04': { [`(address token,address recipient,${sweepMinimum} amountMinimum)`]: { intent: 'Collect', fields: [
       amount('~.amountMinimum', 'Collect at Least', '~.token'), recipient() ] } },
     '0x05': { '(address token,address recipient,uint256 value)': { intent: 'Send', fields: [ amount('~.value', 'Send', '~.token', whole), recipient() ] } },
     '0x06': { '(address token,address recipient,uint256 bips)': { intent: 'Fee', fields: [

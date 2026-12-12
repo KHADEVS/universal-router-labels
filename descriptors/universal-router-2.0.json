@@ -284,7 +284,7 @@
                   }
                 },
                 "0x04": {
-                  "(address token,address recipient,uint256 amountMinimum)": {
+                  "(address token,address recipient,uint160 amountMinimum)": {
                     "intent": "Collect",
                     "fields": [
                       {
@@ -1512,7 +1512,7 @@
                   }
                 },
                 "0x04": {
-                  "(address token,address recipient,uint256 amountMinimum)": {
+                  "(address token,address recipient,uint160 amountMinimum)": {
                     "intent": "Collect",
                     "fields": [
                       {

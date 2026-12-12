@@ -120,6 +120,16 @@ it('1.x: an NFT purchase, a v4 swap and a position call are refused', () => {
   refused(D10, tx('0x0e', ['0x'], { to: R10 }), /no case/); // no balance check on the first router
   refused(D12, tx('0x22', ['0x'], { to: R12 }), /no case/); // the approval of an NFT marketplace
 });
+it('a sweep minimum with bits above 160 is shown as each router checks it', () => {
+  // From 1.2 on the router keeps the low 160 bits of the word: here a minimum of 1 unit, not one beyond any supply.
+  const s = c.encode(['address', 'address', 'uint256'], [USDC, FLAG_ME, (1n << 255n) | 1n]);
+  for (const [d, to] of [[D12, R12], [D20, R20], [D21, R21]]) {
+    assert.deepEqual(shown(d, tx('0x04', [s], { to })).slice(0, 2), ['Collect at Least: 0.000001 USDC', 'Recipient: You']);
+  }
+  // The first router decodes the whole word, and that is the floor it checks.
+  assert.deepEqual(shown(D10, tx('0x04', [s], { to: R10 })).slice(0, 2), [
+    'Collect at Least: 57896044618658097711785492504343953926634992332820282019728792003956564.819969 USDC', 'Recipient: You']);
+});
 
 // --- calls forwarded to the v3 position manager (moving a position to v4) ---
 const positions = new Interface([
