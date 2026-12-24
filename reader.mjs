@@ -204,6 +204,7 @@ function showValue(f, v, scope, env, out) {
   if (f.visible === 'never' || f.visible?.ifNotIn?.some((x) => same(x, v))) return;
   // hidden, and the call is refused when the value is any other
   if (f.visible?.mustMatch) { if (!f.visible.mustMatch.some((x) => same(x, v))) refuse(`${f.label} is not ${f.visible.mustMatch.join(' or ')}`); return; }
+  if (f.format === 'calldata') { out.push({ ...embedded(f.params, v, scope, env), group: f.label }); return; }
   out.push({ label: f.label, value: format(f, v, scope, env) });
 }
 // A bundle shows the first element of each of its lists, then the second of each. They must have the same length.
@@ -259,22 +260,26 @@ function showCase(c, payload, f, scope, env, out) {
 }
 
 const MAX_DEPTH = 4;
-// A nested call is a CALL unless its field says otherwise, and these descriptors hold no delegatecall.
+// A nested call is a CALL unless its field says otherwise. The only delegatecall read here is that of a contract to
+// itself, as `multicall` does: it runs its own code on its own storage, which the draft counts as a call.
 const onlyCall = (x) => { if ((x.operation ?? 'CALL') !== 'CALL') refuse('a call that is, or can be, a delegatecall'); };
 const describesCall = (spec) => { if (spec.callTypes && !spec.callTypes.includes('CALL')) refuse('a function described for a delegatecall only'); };
 // ERC-7730's `calldata`: bytes that are a whole call to another contract. It is shown with the descriptor of that
 // contract, which the wallet has to hold; without one the call is refused, not shown as a hash.
 function embedded(params, payload, scope, env) {
-  onlyCall(params);
   let callee = params.callee ?? read(params.calleePath, scope);
   if (typeof callee === 'string' && callee.startsWith('$.')) callee = resolve(callee, scope);
   callee = String(callee).toLowerCase();
-  const descriptor = env.descriptor?.(callee);
+  const itself = params.operation === 'DELEGATECALL' && callee === scope.tx.to.toLowerCase();
+  if (!itself) onlyCall(params);
+  const descriptor = itself ? scope.descriptor : env.descriptor?.(callee);
   if (!descriptor) refuse('no descriptor for the contract called, ' + callee);
   if ((scope.depth ?? 0) >= MAX_DEPTH) refuse('calls nested too deep');
-  // The router is the caller. With command 0x14 it also sends all the ETH it holds. That is in no argument, so the
-  // descriptor cannot say it (`amountPath`), and the call is shown without a value (README, point 8).
-  const r = render(descriptor, { from: scope.tx.to, to: callee, value: 0n, input: payload }, env, { names: scope.names, depth: (scope.depth ?? 0) + 1 });
+  // In a call, the contract that makes it is the sender. With command 0x14 the router also sends all the ETH it holds.
+  // That is in no argument, so the descriptor cannot say it (`amountPath`), and the call is shown without a value
+  // (README, point 8). In a delegatecall the sender, the contract and the value stay those of the outer call.
+  const inner = itself ? { ...scope.tx, input: payload } : { from: scope.tx.to, to: callee, value: 0n, input: payload };
+  const r = render(descriptor, inner, env, { names: scope.names, depth: (scope.depth ?? 0) + 1 });
   return { label: r.intent, steps: r.fields };
 }
 

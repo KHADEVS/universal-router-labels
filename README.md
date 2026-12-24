@@ -10,7 +10,7 @@ This is a proposal, not a registry entry: the draft is not merged, and no wallet
 | Mainnet calls that render | 1,994 of 1,994 sampled |
 | Calls on six other chains | 1,831 of 1,831 sampled |
 | Random plans run on the deployed contracts | 31,500: nothing paid or received that the screen does not say |
-| Cases published as data | 252; a wallet must refuse 52 of them |
+| Cases published as data | 291; a wallet must refuse 56 of them |
 | Already in front of the registry | a fix for its UniswapX descriptors, [pull request 3293](https://github.com/ethereum/clear-signing-erc7730-registry/pull/3293) |
 | Wallets that read these files | none yet: 2.2.0 is a draft |
 
@@ -85,20 +85,22 @@ Described: the two v2 and two v3 swaps, `V4_SWAP` with its 9 actions, Permit2 pe
 
 The v4 position manager's `unlockData` is bytes that hold an ABI-encoded tuple, `(bytes actions, bytes[] params)`. 2.2.0 has no layout node for ABI data inside bytes: only a `switch` case decodes its payload as a tuple. So the descriptor switches on the first word of `unlockData`, `#.unlockData.[0:32]`, with a single case, `0x00…40`. The contract requires that word (strict encoding, `CalldataDecoder.decodeActionsRouterParams`), so a looser encoding, which it would revert, is refused rather than shown. The descriptor covers every action of `modifyLiquidities`, for direct calls too.
 
+The other functions of that contract are described as well: `multicall`, the creation of a pool, the approvals for Permit2, and the transfer, the operators, the permits and the subscriber of a position. Where the v3 position manager has the same function, the words are those of the registry's file for it.
+
 ## Checks
 
 - **Schema and text.** The six descriptors are valid for the draft's 2.2.0 schema (`erc7730-v2.2.0.schema.json`). So are 11 of its 12 examples; the twelfth, `example-include.json`, only adds to the file it includes, so it is skipped. The schema cannot check everything the text asks: `rules.mjs` checks five more rules, on our files and on the draft's examples.
 - **Real calls.** The 3,825 sampled calls render. The Mainnet survey was decoded a second time with ethers.
 - **Labels against receipts.** For the 681 Mainnet transactions with a limit, 619 succeeded. In plans with a single swap, the token labelled as sent left the signer (259 of 259, never more than labelled) and the token labelled as received reached them (389 of 389, never less than labelled). ERC-20 legs only: native amounts are not in the logs. Three descriptors broken on purpose give 423, 56 and 9 differences.
-- **Random plans on the real contracts.** `random-plans.mjs` makes plans at random, many of them hostile, runs them on Mainnet with `eth_simulateV1`, and compares what moved with what the screen says. 31,500 plans, on six routers and the v4 position manager (1,500 for each of the seeds 1, 2 and 11); 25,731 of them succeed. No token and no ETH left the signer without a line that says so, or beyond what it says. Nobody was paid without being shown, and what a step promises was delivered, unless the screen says that the step may fail. The labels broken on purpose in ten ways are all found. Nothing is signed or sent, and the balances exist in the simulation only.
-- **The v4 position manager on recent calls.** 464 direct `modifyLiquidities` calls and 133 found inside a `multicall`, on Mainnet and Base on 24 December, not kept here: none is refused. For the 464, every ERC-20 token that left or reached the signer is named, and no more left than shown. Two descriptors broken on purpose give 113 and 153 differences.
+- **Random plans on the real contracts.** `random-plans.mjs` makes plans at random, many of them hostile, runs them on Mainnet with `eth_simulateV1`, and compares what moved with what the screen says. 31,500 plans, about 30,000 of them different, on six routers and the v4 position manager (1,500 for each of the seeds 1, 2 and 11); 24,813 succeed. No token and no ETH left the signer without a line that says so, or beyond what it says. Nobody was paid without being shown, and what a step promises was delivered, unless the screen says that the step may fail. Every position that was made, moved or closed is on the screen, with its new owner, and so is every new operator and every new pool. The labels broken on purpose in fourteen ways are all found. Nothing is signed or sent, and the balances exist in the simulation only.
+- **The v4 position manager on recent calls.** 600 transactions sent to it on Mainnet and Base on 24 December, not kept here: 464 `modifyLiquidities`, 133 `multicall` and 3 transfers of a position. None is refused, every ERC-20 token that left the signer is named, and no more left than shown. In the `multicall`, so are the 69 approvals, the 109 pools and the 137 positions they made. Four descriptors broken on purpose give 113, 153, 69 and 52 differences. What the screen cannot say: the 3 positions went to a contract that took tokens out of them, paid the signer and gave them back, on instructions in the data that comes with the transfer. That data is shown as bytes.
 - **Router 2.3.1 in its first week.** 94 plans that other contracts sent to it, on Mainnet, Base, Optimism and Unichain, not kept here: all render, and none paid more than its screen says.
-- **Inputs are read as `abi.decode` reads them in Solidity 0.9.0**, which the draft asks for: an address with other bits set, a boolean that is neither 0 nor 1, an offset or a length that leaves the data are refused. No sampled call holds one. The decoder of the reader was compared with the compiler's in a local EVM ([`decode-check/`](decode-check)): 35 types, 16,177 distinct inputs taken from the sampled calls and the cases, and 84,000 damaged copies, with no difference.
-- **The types are those the contracts read.** A script, not kept here, compared every argument with the variable that receives it, in the source of routers 1.0, 1.2, 2.0, 2.1.1, 2.1.2, 2.2 and 2.3.1, and of the v4 periphery each one is built with: 185 commands and actions, no difference.
-- **Traps.** 82 tests with calls built to mislead: output sent elsewhere, a 99% fee after the swap, an address appended to a packed path, a recipient hidden in a sub-plan, a hook, a debt left to the signer, a minimum in a step that may fail, an "exact" output that is not, ETH sent along with a position call, `0x…01` where it is nobody, inputs that do not decode, unknown commands. When the labels are broken in 155 ways, one at a time, at least one test fails each time (that script is not kept here).
+- **Inputs are read as `abi.decode` reads them in Solidity 0.9.0**, which the draft asks for: an address with other bits set, a boolean that is neither 0 nor 1, an offset or a length that leaves the data are refused. No sampled call holds one. The decoder of the reader was compared with the compiler's in a local EVM ([`decode-check/`](decode-check)): 42 types, 16,220 distinct inputs taken from the sampled calls and the cases, and 100,800 damaged copies, with no difference.
+- **The types are those the contracts read.** A script, not kept here, compared every argument with the variable that receives it, in the source of routers 1.0, 1.2, 2.0, 2.1.1, 2.1.2, 2.2 and 2.3.1, and of the v4 periphery each one is built with: 185 commands and actions, no difference. So were the functions of each contract: all those that a person can call are described, apart from the ones listed under [Not done](#not-done).
+- **Traps.** 91 tests with calls built to mislead: output sent elsewhere, a 99% fee after the swap, an address appended to a packed path, a recipient hidden in a sub-plan, a hook, a debt left to the signer, a minimum in a step that may fail, an "exact" output that is not, ETH sent along with a position call, a position given away behind a harmless first call, `0x…01` where it is nobody, inputs that do not decode, unknown commands. When the labels are broken in 202 ways, one at a time, at least one test fails each time (that script is not kept here).
 - Where a test says "simulated on Mainnet", the published case itself was run with `eth_simulateV1`, with a later deadline.
 - `registry-tests/` holds 24 of the real transactions in the test format of the ERC-7730 registry (raw transaction, token data, expected display), valid against its schema, for the day a runner supports 2.2.0.
-- `cases/` holds the calls built to mislead as data: 223 cases, 52 of which must be refused, each with the call and what a careful wallet shows. With the 24 real transactions and five small ones for people who test wallets, that is 252 cases a reader in any language can run ([format](cases/README.md)).
+- `cases/` holds the calls built to mislead as data: 262 cases, 56 of which must be refused, each with the call and what a careful wallet shows. With the 24 real transactions and five small ones for people who test wallets, that is 291 cases a reader in any language can run ([format](cases/README.md)).
 
 ## What we learned
 
@@ -143,6 +145,8 @@ Permit2 has a zero of its own. An approval whose expiration is 0 did not end in 
 
 **16. On 2.3, an amount can be read while the call runs.** `RESOLVE` (`0x15`) calls a contract that the plan names, and keeps the number it answers. After it, an amount of `type(uint128).max` stands for that number, in swaps, transfers, wraps, `SETTLE`, `TAKE` and the Across deposit. No screen can know it in advance. Ours says "Any amount read on chain, in USDC", and "Amount Set by" with the contract, which whoever wrote the plan has chosen. Minimums and maximums are never read that way: they still limit the swap.
 
+**17. A `multicall` is a contract that calls itself.** More than one recent transaction in five to the v4 position manager is one (133 of 600): an approval or the creation of a pool, then `modifyLiquidities`. Each part is a whole call, so `calldata` covers it, with `@.to` as its `calleePath` and `DELEGATECALL` as its `operation`: the caller, the contract and the ETH are then those of the transaction. Without `operation` a reader takes the contract for the caller, and shows a position made for `0x…01` as the contract's when it is the signer's (simulated). The ETH is sent once and shown in each part, since any of them can use it. Until 24 December our file covered `modifyLiquidities` only, so a wallet could show nothing of these calls.
+
 A packed v3 path decoded as `token | (fee | token)*` refuses the appended address of [registry#3136](https://github.com/ethereum/clear-signing-erc7730-registry/issues/3136).
 
 The wording of every label, command by command, is in [LABELS.md](LABELS.md).
@@ -159,7 +163,7 @@ node registry-tests.mjs survey/sample.json survey/limited.json <registry>/specs/
 cd decode-check && npm ci --ignore-scripts && node check.mjs   # the decoder against the compiler
 ```
 
-`gen.mjs` writes the descriptors, `labels.mjs` the table of labels, `reader.mjs` is the reader (about 320 lines, it refuses instead of guessing), `rules.mjs` checks what the schema cannot, `survey/` holds the sample and how it was taken.
+`gen.mjs` writes the descriptors, `labels.mjs` the table of labels, `reader.mjs` is the reader (about 330 lines, it refuses instead of guessing), `rules.mjs` checks what the schema cannot, `survey/` holds the sample and how it was taken.
 
 ## What changed on 24 December
 
@@ -173,11 +177,15 @@ The labels published in November could mislead. If you copied them, this is what
 - "You" for `0x…01` in two commands that do not map it (5);
 - approvals that end with the block, or never (4);
 - the minimum of `SWEEP` (10), corrected on 12 December;
-- router 2.3, live since 17 December, which had no descriptor (16).
+- router 2.3, live since 17 December, which had no descriptor (16);
+- `multicall` and the other functions of the v4 position manager, which were not described (17);
+- the fee of a new pool, which was not shown.
 
 ## Not done
 
-- The NFT purchases of the routers before 2.0, `executeNested` on 2.3, which is for contracts, and `SwapProxy`, the other entry contract of the router's repository.
+- The NFT purchases of the routers before 2.0, and their `collectRewards`.
+- `executeNested` on 2.3 and `modifyLiquiditiesWithoutUnlock` on the v4 position manager, which are for contracts.
+- `SwapProxy`, the other entry contract of the router's repository.
 - The files are Mainnet's. `gen.mjs` builds those of six other chains, without the router addresses.
 - Receipts on other chains, hardware screens, translation.
 

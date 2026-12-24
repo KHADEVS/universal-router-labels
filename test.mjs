@@ -12,7 +12,7 @@ const R10 = '0xef1c6e67703c7bd7107eed8303fbe6ec2554bf6b', R12 = '0x3fc91a3afd703
 const R20 = '0x66a9893cc07d91d95644aedd05d03f95e1dba8af', R21 = '0x23617e59a5925b2a4bf75d73ff6711cd0b29de85', R23 = '0x0000000000f3c8b616435bd4cf6fd1486afd02c8';
 // each router with its descriptor; from 2.1 on, a swap also carries its prices per hop
 const ROUTERS = [[D10, R10], [D12, R12], [D20, R20], [D21, R21], [D23, R23]], WITH_V4 = ROUTERS.slice(2), hasPrices = (d) => d === D21 || d === D23;
-const ME = '0x1111111111111111111111111111111111111111', BAD = '0xbad0000000000000000000000000000000000bad';
+const ME = '0x1111111111111111111111111111111111111111', S_OWNER = '0x2222222222222222222222222222222222222222', BAD = '0xbad0000000000000000000000000000000000bad';
 const FLAG_ME = '0x0000000000000000000000000000000000000001', FLAG_ROUTER = '0x0000000000000000000000000000000000000002', ZERO = '0x' + '0'.repeat(40);
 const DAI = '0x6b175474e89094c44da98b954eedeac495271d0f', WETH = '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2', USDC = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
 const TOKENS = { [DAI]: { symbol: 'DAI', decimals: 18 }, [WETH]: { symbol: 'WETH', decimals: 18 }, [USDC]: { symbol: 'USDC', decimals: 6 } };
@@ -338,6 +338,79 @@ it('v4 position: the ETH sent with a direct call is shown, though no argument ho
   assert.equal(shown(DPM, direct('0x14', [pair(ZERO, FLAG_ME)]))[0], 'Collect: Entire balance ETH'); // nothing sent, nothing said
 });
 
+// --- the other functions of the v4 position manager, alone or in its multicall ---
+const DETAIL = '(address token,uint160 amount,uint48 expiration,uint48 nonce)';
+const nfts = new Interface(['function multicall(bytes[] data)', `function initializePool(${KEY} key,uint160 sqrtPriceX96)`,
+  `function permit(address owner,(${DETAIL} details,address spender,uint256 sigDeadline) permitSingle,bytes signature)`, `function permitBatch(address owner,(${DETAIL}[] details,address spender,uint256 sigDeadline) permitBatch,bytes signature)`,
+  'function transferFrom(address,address,uint256)', 'function safeTransferFrom(address,address,uint256)', 'function safeTransferFrom(address,address,uint256,bytes)', 'function approve(address,uint256)', 'function setApprovalForAll(address,bool)',
+  'function permit(address,uint256,uint256,uint256,bytes)', 'function permitForAll(address,address,bool,uint256,uint256,bytes)', 'function revokeNonce(uint256)', 'function subscribe(uint256,address,bytes)', 'function unsubscribe(uint256)',
+  'function modifyLiquiditiesWithoutUnlock(bytes,bytes[])']);
+const fn = (name, ...args) => nfts.encodeFunctionData(name, args), multicall = (...list) => fn('multicall', list);
+const PERMIT_TOKEN = `permit(address,((address,uint160,uint48,uint48),address,uint256),bytes)`, PERMIT_NFT = 'permit(address,uint256,uint256,uint256,bytes)', SAFE = 'safeTransferFrom(address,address,uint256)', SAFE_WITH_DATA = 'safeTransferFrom(address,address,uint256,bytes)';
+const asked = (input, value = 0n) => ({ from: ME, to: V4_POSITIONS, value, input });
+const newPool = (fee = 500, hooks = ZERO) => fn('initializePool', [ZERO, USDC, fee, 10, hooks], 1n << 96n), PRICE = `Starting Price (sqrt, Q96): ${1n << 96n}`;
+it('v4 position: in a multicall each call is shown as it is alone, and its caller is still the signer', () => {
+  // The contract calls itself with a delegatecall, so the ETH is the same for each of them: it is sent once, and shown each time.
+  const eth = 'Native Amount: 1 ETH', approval = fn('permitBatch', ME, [[[USDC, MAX160, 1795600000n, 0], [DAI, 10n ** 18n, 0n, 0]], V4_POSITIONS, 0n], '0x');
+  const l = shown(DPM, asked(multicall(approval, newPool(), liquidity('0x0214', [mint(FLAG_ME), pair(ZERO, FLAG_ROUTER)])), 10n ** 18n));
+  assert.deepEqual(l.filter((x) => !x.startsWith('Spender')), [eth,
+    eth, 'Allow Spending: Unlimited USDC', 'Approval Expires: 2026-11-25 09:46 UTC', 'Allow Spending: 1 DAI', 'Approval Expires: After this block', 'Owner: You',
+    eth, 'Token: Native currency', 'Token: USDC', 'Pool Fee: 0.05%', PRICE,
+    eth, 'Maximum to Send: 1 ETH', 'Maximum to Send: 3900 USDC', 'Liquidity: 1000000000000', 'Lower Tick: -887220', 'Upper Tick: 887220', 'Position Owner: You', 'Collect: Entire balance ETH', 'Recipient: Position manager', 'Valid Until: 2026-11-25 09:46 UTC']);
+  assert.equal(l[6].toLowerCase(), `spender: ${V4_POSITIONS}`);
+});
+it('v4 position: what comes after a harmless first call of a multicall is shown, at any depth', () => {
+  const first = fn('revokeNonce', 1n), l = shown(DPM, asked(multicall(first, fn(SAFE, ME, BAD, 77n), multicall(first, fn('setApprovalForAll', BAD, true)))));
+  assert.deepEqual([l[1], l[3], l[5]], ['Position: 77', 'From: You', 'Access: Grant']); assert.ok(isBad('Recipient')(l[2]) && isBad('Operator')(l[6]));
+});
+it('v4 position: a multicall that holds a call without a label, or that goes too deep, is refused', () => {
+  const plan = ['0x14', [pair(USDC, ME)]];
+  refused(DPM, asked(multicall(newPool(), fn('modifyLiquiditiesWithoutUnlock', ...plan))), /unknown selector/);
+  refused(DPM, asked(fn('modifyLiquiditiesWithoutUnlock', ...plan)), /unknown selector/);
+  refused(DPM, asked(multicall('0x')), /unknown selector/);
+  let deep = fn('revokeNonce', 1n); for (let i = 0; i < 5; i++) deep = multicall(deep);
+  refused(DPM, asked(deep), /nested too deep/);
+});
+it('a delegatecall is read only when a contract calls itself', () => {
+  const elsewhere = JSON.parse(JSON.stringify(DPM).replace('"calleePath":"@.to"', `"callee":"${V3_POSITIONS}"`));
+  refused(elsewhere, asked(multicall(fn('revokeNonce', 1n))), /a delegatecall/);
+});
+it('v4 position: the transfer of a position, and the ways to let somebody else move it, are shown', () => {
+  for (const [name, more] of [['transferFrom', []], [SAFE, []], [SAFE_WITH_DATA, ['0x1234']]]) {
+    const l = shown(DPM, asked(fn(name, ME, BAD, 77n, ...more)));
+    assert.deepEqual([l[0], ...l.slice(2)], ['Position: 77', 'From: You', ...more.map((x) => `Data for Recipient: ${x}`)]); assert.ok(isBad('Recipient')(l[1]));
+  }
+  // The contract does not map the recipient of a transfer. Simulated on Mainnet: a position sent to 0x…01 belongs to that address.
+  assert.equal(shown(DPM, asked(fn('transferFrom', ME, FLAG_ME, 77n)))[1], `Recipient: ${FLAG_ME}`);
+  const operator = (...lines) => (l) => { assert.deepEqual(l.filter((x) => !isBad('Operator')(x)), lines); assert.equal(l.length, lines.length + 1); };
+  operator('Position: 77')(shown(DPM, asked(fn('approve', BAD, 77n)))); operator('Position: 77')(shown(DPM, asked(fn(PERMIT_NFT, BAD, 77n, 1795600000n, 5n, '0x11'))));
+  operator('Access: Grant')(shown(DPM, asked(fn('setApprovalForAll', BAD, true)))); operator('Access: Revoke')(shown(DPM, asked(fn('setApprovalForAll', BAD, false))));
+  operator('Access: Grant', 'Owner: You')(shown(DPM, asked(fn('permitForAll', ME, BAD, true, 1795600000n, 5n, '0x11'))));
+  for (const input of [fn('approve', ZERO, 77n), fn(PERMIT_NFT, ZERO, 77n, 1795600000n, 5n, '0x11')]) assert.deepEqual(shown(DPM, asked(input)), ['Operator: Nobody', 'Position: 77']);
+});
+it('v4 position: an approval for Permit2 shows whose tokens it opens', () => {
+  const l = shown(DPM, asked(fn(PERMIT_TOKEN, S_OWNER, [[USDC, MAX160, MAX48, 0], BAD, 0n], '0x11')));
+  assert.deepEqual([l[0], l[1], l[3].toLowerCase()], ['Allow Spending: Unlimited USDC', 'Approval Expires: Never', `owner: ${S_OWNER}`]); assert.ok(isBad('Spender')(l[2]));
+});
+it('v4 position: a subscriber, the end of it, and a permit that is cancelled', () => {
+  const l = shown(DPM, asked(fn('subscribe', 77n, BAD, '0x1234')));
+  assert.deepEqual([l[0], l[2]], ['Position: 77', 'Data for Subscriber: 0x1234']); assert.ok(isBad('Subscriber')(l[1]));
+  assert.deepEqual([shown(DPM, asked(fn('unsubscribe', 77n))), shown(DPM, asked(fn('revokeNonce', 5n)))], [['Position: 77'], ['Permit Nonce: 5']]);
+});
+it('v4 position: the ETH sent with a call that uses none is shown', () => {
+  // Simulated on Mainnet: an empty multicall and the creation of a pool leave the ETH in the contract, where anybody can take it.
+  const calls = [multicall(), newPool(), fn(PERMIT_TOKEN, ME, [[USDC, 1n, 0n, 0], BAD, 0n], '0x'), fn('permitBatch', ME, [[], BAD, 0n], '0x'), fn(PERMIT_NFT, BAD, 77n, 1n, 5n, '0x'),
+    fn('permitForAll', ME, BAD, true, 1n, 5n, '0x'), fn('revokeNonce', 5n), fn('subscribe', 77n, BAD, '0x'), fn('unsubscribe', 77n)];
+  for (const input of calls) assert.equal(shown(DPM, asked(input, 10n ** 18n))[0], 'Native Amount: 1 ETH');
+  assert.equal(shown(DPM, asked(multicall(), 10n ** 18n)).length, 1);
+});
+it('the fee of a new pool is shown, or that its hook chooses it', () => {
+  const pool = (fee) => c.encode([PK, 'uint160'], [[ZERO, USDC, fee, 10, BAD], 1n << 96n]), fee = (l) => l.find((x) => x.startsWith('Pool Fee'));
+  for (const [n, words] of [[3000, '0.3%'], [0, '0%'], [1000000, '100%'], [0x800000, 'Chosen by the pool hook']]) {
+    assert.equal(fee(shown(D20, tx('0x13', [pool(n)]))), `Pool Fee: ${words}`); assert.equal(fee(shown(DPM, asked(newPool(n, BAD)))), `Pool Fee: ${words}`);
+  }
+});
+
 // --- Across deposit (2.1+) ---
 const across = (o = {}) => tx('0x40', [c.encode(['(address,address,address,address,uint256,uint256,uint256,address,uint32,uint32,uint32,bytes,bool)'], [[
   o.depositor ?? ME, o.recipient ?? ME, o.inputToken ?? USDC, o.outputToken ?? USDC_BASE, o.inputAmount ?? 1000n * 10n ** 6n, o.outputAmount ?? 999n * 10n ** 6n,
@@ -530,7 +603,7 @@ it('a batch transfer shows each amount with its own recipient', () => {
 it('the tokens of a new pool are shown, the native currency by its name', () => {
   const pool = c.encode([PK, 'uint160'], [[ZERO, USDC, 500, 10, BAD], 1n << 96n]);
   const l = shown(D20, tx('0x13', [pool]));
-  assert.deepEqual(l.slice(0, 2), ['Token: Native currency', 'Token: USDC']); assert.ok(isBad('Pool hook')(l[2])); assert.equal(l[3], `Starting Price (sqrt, Q96): ${1n << 96n}`);
+  assert.deepEqual([...l.slice(0, 3), l[4]], ['Token: Native currency', 'Token: USDC', 'Pool Fee: 0.05%', PRICE]); assert.ok(isBad('Pool hook')(l[3]));
 });
 it('2.1: a signed route shows the same plan', () => {
   const v = v3(path(DAI, 500, USDC), { recipient: BAD, v21: true });

@@ -25,7 +25,7 @@ A command with the high bit set may fail without cancelling the rest. Before its
 | `0x10` V4_SWAP | Swap | one group per action, see below |
 | `0x03` PERMIT2_PERMIT_BATCH | Approve | for each one: **Allow Spending** ("Unlimited" for the maximum) · **Approval Expires** ("After this block" for zero, "Never" for the maximum) · **Spender** |
 | `0x0d` PERMIT2_TRANSFER_FROM_BATCH | Send | for each one: **Send** · **Recipient** |
-| `0x13` V4_INITIALIZE_POOL | Create pool | **Token** ("Native currency" for zero) · **Token** ("Native currency" for zero) · **Pool hook** (hidden when zero) · **Starting Price (sqrt, Q96)** |
+| `0x13` V4_INITIALIZE_POOL | Create pool | **Token** ("Native currency" for zero) · **Token** ("Native currency" for zero) · **Pool Fee** ("Chosen by the pool hook" for `0x800000`) · **Pool hook** (hidden when zero) · **Starting Price (sqrt, Q96)** |
 | `0x11` V3_POSITION_MANAGER_PERMIT | that of the call | a whole call to the v3 position manager, shown with that contract's own descriptor |
 | `0x12` V3_POSITION_MANAGER_CALL | that of the call | a whole call to the v3 position manager, shown with that contract's own descriptor |
 | `0x14` V4_POSITION_MANAGER_CALL | that of the call | a whole call to the v4 position manager, shown with that contract's own descriptor |
@@ -69,7 +69,7 @@ From `descriptors/universal-router-2.3.json`. Any amount that the router moves c
 
 ## The v4 position manager
 
-Generated from `descriptors/v4-position-manager.json`, for `modifyLiquidities`: called directly, or by the router for command `0x14`.
+Generated from `descriptors/v4-position-manager.json`. First `modifyLiquidities`, called directly, in a `multicall`, or by the router for command `0x14`.
 A call starts with **Manage liquidity**, then **Native Amount** when a direct call sends ETH, one group per action, and **Valid Until**. Here `0x…01` is the caller, which is the router when the call comes through it.
 
 | Action | Group | Fields |
@@ -92,6 +92,28 @@ A call starts with **Manage liquidity**, then **Native Amount** when a direct ca
 
 Any other action: refused.
 
+### Its other functions
+
+Called directly or in a `multicall`. **Native Amount** comes first when ETH is sent, except for `transferFrom`, `safeTransferFrom`, `approve` and `setApprovalForAll`, which cannot receive any. The words are those of the registry's file for the v3 position manager, where it has the same function.
+
+| Function | Group | Fields |
+|---|---|---|
+| `multicall(data)` | Batch position actions | each call, shown as it is alone |
+| `initializePool(key, sqrtPriceX96)` | Create pool if needed | **Token** ("Native currency" for zero) · **Token** ("Native currency" for zero) · **Pool Fee** ("Chosen by the pool hook" for `0x800000`) · **Pool hook** (hidden when zero) · **Starting Price (sqrt, Q96)** |
+| `permit(owner, permitSingle, signature)` | Approve | **Allow Spending** ("Unlimited" for the maximum) · **Approval Expires** ("After this block" for zero, "Never" for the maximum) · **Spender** · **Owner** |
+| `permitBatch(owner, _permitBatch, signature)` | Approve | for each one: **Allow Spending** ("Unlimited" for the maximum) · **Approval Expires** ("After this block" for zero, "Never" for the maximum) · **Spender** · **Owner** |
+| `transferFrom(from, to, id)`, `safeTransferFrom(from, to, id)` | Transfer position NFT | **Position** · **Recipient** · **From** |
+| `safeTransferFrom(from, to, id, data)` | Transfer position NFT | **Position** · **Recipient** · **From** · **Data for Recipient** (hidden when empty) |
+| `approve(spender, id)` | Approve position operator | **Operator** ("Nobody" for zero) · **Position** |
+| `setApprovalForAll(operator, approved)` | Set operator for all NFTs | **Access** ("Grant" or "Revoke") · **Operator** |
+| `permit(spender, tokenId, deadline, nonce, signature)` | Approve operator by permit | **Operator** ("Nobody" for zero) · **Position** |
+| `permitForAll(owner, operator, approved, deadline, nonce, signature)` | Set operator for all NFTs by permit | **Access** ("Grant" or "Revoke") · **Operator** · **Owner** |
+| `revokeNonce(nonce)` | Cancel a signed permit | **Permit Nonce** |
+| `subscribe(tokenId, newSubscriber, data)` | Subscribe position | **Position** · **Subscriber** · **Data for Subscriber** (hidden when empty) |
+| `unsubscribe(tokenId)` | Unsubscribe position | **Position** |
+
+Any other function: refused.
+
 ## Choices worth a second opinion
 
 - **Minimum Output** on a swap, **Minimum to Receive** only on `TAKE_ALL`, the one step that can pay nobody but the signer. A swap can pay the router first, with a fee taken after it.
@@ -108,6 +130,8 @@ Any other action: refused.
 - An Across deposit that names no output token is refused: the pool would pick one, and the wallet could not say which.
 - In the position manager, actions on an existing position name no pool, so their amounts are raw.
 - **Forfeit if at Most** for `CLEAR_OR_TAKE`: what the pool owes is given up when it is this amount or less.
+- Each call of a `multicall` shows the ETH of the whole call again. It is sent once, and any of them can use it.
+- **Create pool if needed**: when the pool exists nothing happens, and the starting price shown is not its price.
 - **Amount Set by** on 2.3 names the contract that gives an amount. Whoever wrote the plan chose that contract.
 - On 2.2 and 2.3 the token that a v4 step names can be a permissions adapter. The signer then pays the token behind it, and no label can say which (README, point 15).
-- Decoded and not shown: the tokens and fees between the two ends of a route, the price limits per hop, the nonce, deadline and signature of a permit, who relays an Across deposit and from when, and what comes with the signature of `executeSigned`. None of them changes who is paid, or lets the signer pay more than what is shown.
+- Decoded and not shown: the tokens and fees between the two ends of a route, the price limits per hop, the tick spacing of a new pool, the nonce, deadline and signature of a permit, who relays an Across deposit and from when, and what comes with the signature of `executeSigned`. None of them changes who is paid, or lets the signer pay more than what is shown.

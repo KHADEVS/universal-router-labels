@@ -71,6 +71,10 @@ const expiry = (path) => ({ path, label: 'Approval Expires', ...on(path, {
   '0x00': { label: 'After this block' }, [MAX_U48]: { label: 'Never' }, $default: { format: 'date', params: { encoding: 'timestamp' } } }) });
 // A token of a pool, which can be the native currency. No amount goes with it.
 const poolToken = (path) => ({ path, label: 'Token', ...on(path, { '0x00': { label: 'Native currency' }, $default: { format: 'addressName', params: { types: ['token'] } } }) });
+// What a pool charges. With this one value of the fee, its hook decides (LPFeeLibrary.DYNAMIC_FEE_FLAG).
+const poolFee = (path) => ({ path, label: 'Pool Fee', ...on(path, { '0x800000': { label: 'Chosen by the pool hook' }, $default: { format: 'unit', params: { base: '%', decimals: 4, prefix: false } } }) });
+const newPool = (key, price) => [ poolToken(`${key}.currency0`), poolToken(`${key}.currency1`), poolFee(`${key}.fee`), hook(`${key}.hooks`),
+  { path: price, label: 'Starting Price (sqrt, Q96)', format: 'raw' } ];
 const NATIVE_AMOUNT = { path: '@.value', label: 'Native Amount', format: 'amount', visible: { ifNotIn: [0] } };
 
 // token (20) | fee (3) | token (20) | fee (3) | token (20) ... A length other than 20 + 23n is an error, which is
@@ -215,10 +219,7 @@ export function build(version, chainId = 1) {
     // Permit2 as it is.
     '0x0d': { '((address from,address to,uint160 amount,address token)[] transfers)': { intent: 'Send', fields: [
       { path: '~.transfers.[]', fields: [ moved('amount', 'Send', of('token')), v23 ? recipient('to') : address('to', 'Recipient') ] } ] } },
-    '0x13': { [`(${POOL},uint160 sqrtPriceX96)`]: { intent: 'Create pool', fields: [
-      poolToken('~.poolKey.currency0'), poolToken('~.poolKey.currency1'), hook('~.poolKey.hooks'),
-      { path: '~.sqrtPriceX96', label: 'Starting Price (sqrt, Q96)', format: 'raw' },
-    ] } },
+    '0x13': { [`(${POOL},uint160 sqrtPriceX96)`]: { intent: 'Create pool', fields: newPool('~.poolKey', '~.sqrtPriceX96') } },
     // Moving a v3 position to v4. The router only lets through permit (0x11), then decreaseLiquidity, collect and
     // burn for a position the signer may manage (0x12), and modifyLiquidities without increase, decrease or burn
     // (0x14). What is shown is what the position manager's own descriptor says of the call.
@@ -305,12 +306,16 @@ export function build(version, chainId = 1) {
 // their amounts stay raw, as in the registry's descriptor for the v3 position manager. In this contract 0x…01 is the
 // caller and 0x…02 the position manager itself. The ETH sent with a call is in no argument: what no action uses or
 // sends back stays in the contract, where anybody can take it (README, point 14).
+// One call in five comes in a `multicall`, after the approval of a token or the creation of a pool. The contract
+// delegatecalls itself for each part, so the caller and the ETH stay those of the whole call: each part shows the same
+// ETH again. The contract is also the collection of the position NFTs. For those functions the words are the registry's,
+// from its file for the v3 position manager.
 const STRICT_HEAD = '0x' + '40'.padStart(64, '0');
 export function buildPositions(chainId = 1) {
   const raw = (path, label) => ({ path, label, format: 'raw' });
   const recipient = mapped('Position manager');
   const orZero = (path, label, zero, otherwise) => ({ path, label, ...on(path, { '0x00': zero, $default: otherwise }) });
-  const position = { path: '~.tokenId', label: 'Position', format: 'nftName', params: { collectionPath: '@.to' } };
+  const nft = (path) => ({ path, label: 'Position', format: 'nftName', params: { collectionPath: '@.to' } }), position = nft('~.tokenId');
   const payer = { path: '~.payerIsUser', label: 'Paid by Caller', format: 'raw', visible: { ifNotIn: [true] } };
   const range = [raw('~.tickLower', 'Lower Tick'), raw('~.tickUpper', 'Upper Tick')];
   // 0: as much as the position manager owes the pool in the other form, wrapped or not
@@ -348,10 +353,18 @@ export function buildPositions(chainId = 1) {
     '0x16': { '(uint256 amount)': { intent: 'Unwrap', fields: [wrapped('Unwrap')] } },
     $default: 'reject',
   };
+  // the zero address leaves the position without an operator
+  const operator = orZero('#.spender', 'Operator', { label: 'Nobody' }, { format: 'addressName', params: ACCOUNT });
+  const access = { path: '#.approved', label: 'Access', format: 'enum', params: { $ref: '$.metadata.enums.operatorAccess' } };
+  const given = (path, label) => ({ path, label, format: 'raw', visible: { ifNotIn: ['0x'] } }); // bytes for another contract
+  const transfer = (...more) => ({ intent: 'Transfer position NFT', fields: [nft('#.id'), address('#.to', 'Recipient'), address('#.from', 'From'), ...more] });
+  const DETAILS = '(address token,uint160 amount,uint48 expiration,uint48 nonce)';
+  // Permit2 checks that `owner` signed. The position manager goes on when it refuses, and shows no error.
+  const approval = (permit, details) => ({ intent: 'Approve', fields: [NATIVE_AMOUNT, ...details, address(`${permit}.spender`, 'Spender'), address('#.owner', 'Owner')] });
   return {
     $schema: SCHEMA,
     context: { $id: 'Uniswap v4 Position Manager', contract: { deployments: [{ chainId, address: POSITION_MANAGERS[chainId].v4 }] } },
-    metadata: { owner: 'Uniswap Labs', contractName: 'PositionManager', info: { url: 'https://uniswap.org/' } },
+    metadata: { owner: 'Uniswap Labs', contractName: 'PositionManager', info: { url: 'https://uniswap.org/' }, enums: { operatorAccess: { true: 'Grant', false: 'Revoke' } } },
     display: { formats: {
       'modifyLiquidities(bytes unlockData,uint256 deadline)': { $id: 'modify liquidities', intent: 'Manage liquidity', fields: [
         NATIVE_AMOUNT,
@@ -362,6 +375,29 @@ export function buildPositions(chainId = 1) {
         } } },
         { path: '#.deadline', label: 'Valid Until', format: 'date', params: { encoding: 'timestamp' } },
       ] },
+      'multicall(bytes[] data)': { $id: 'multicall', intent: 'Batch position actions', fields: [
+        NATIVE_AMOUNT, { path: '#.data.[]', label: 'Action', format: 'calldata', params: { calleePath: '@.to', operation: 'DELEGATECALL' } } ] },
+      // nothing happens when the pool exists: the price is then the pool's, not this one
+      [`initializePool(${POOL.replace('poolKey', 'key')},uint160 sqrtPriceX96)`]: { $id: 'initialize pool', intent: 'Create pool if needed', fields: [NATIVE_AMOUNT, ...newPool('#.key', '#.sqrtPriceX96')] },
+      [`permit(address owner,(${DETAILS} details,address spender,uint256 sigDeadline) permitSingle,bytes signature)`]: { $id: 'permit2 permit',
+        ...approval('#.permitSingle', [amount('#.permitSingle.details.amount', 'Allow Spending', '#.permitSingle.details.token', unlimited(MAX_U160)), expiry('#.permitSingle.details.expiration')]) },
+      [`permitBatch(address owner,(${DETAILS}[] details,address spender,uint256 sigDeadline) _permitBatch,bytes signature)`]: { $id: 'permit2 permit batch',
+        ...approval('#._permitBatch', [{ path: '#._permitBatch.details.[]', fields: [amount('amount', 'Allow Spending', 'token', unlimited(MAX_U160)), expiry('expiration')] }]) },
+      'transferFrom(address from,address to,uint256 id)': { $id: 'transfer', ...transfer() },
+      'safeTransferFrom(address from,address to,uint256 id)': { $id: 'safe transfer', ...transfer() },
+      'safeTransferFrom(address from,address to,uint256 id,bytes data)': { $id: 'safe transfer with data', ...transfer(given('#.data', 'Data for Recipient')) },
+      'approve(address spender,uint256 id)': { $id: 'approve', intent: 'Approve position operator', fields: [operator, nft('#.id')] },
+      'setApprovalForAll(address operator,bool approved)': { $id: 'approve for all', intent: 'Set operator for all NFTs', fields: [access, address('#.operator', 'Operator')] },
+      // two approvals that the owner of the position signed, for anybody to send
+      'permit(address spender,uint256 tokenId,uint256 deadline,uint256 nonce,bytes signature)': { $id: 'permit', intent: 'Approve operator by permit', fields: [NATIVE_AMOUNT, operator, nft('#.tokenId')] },
+      'permitForAll(address owner,address operator,bool approved,uint256 deadline,uint256 nonce,bytes signature)': { $id: 'permit for all', intent: 'Set operator for all NFTs by permit', fields: [
+        NATIVE_AMOUNT, access, address('#.operator', 'Operator'), address('#.owner', 'Owner')] },
+      'revokeNonce(uint256 nonce)': { $id: 'revoke nonce', intent: 'Cancel a signed permit', fields: [NATIVE_AMOUNT, raw('#.nonce', 'Permit Nonce')] },
+      // a subscriber is a contract that is called when the position changes, for example to pay rewards
+      'subscribe(uint256 tokenId,address newSubscriber,bytes data)': { $id: 'subscribe', intent: 'Subscribe position', fields: [
+        NATIVE_AMOUNT, nft('#.tokenId'), { path: '#.newSubscriber', label: 'Subscriber', format: 'addressName', params: { types: ['contract'] } }, given('#.data', 'Data for Subscriber')] },
+      'unsubscribe(uint256 tokenId)': { $id: 'unsubscribe', intent: 'Unsubscribe position', fields: [NATIVE_AMOUNT, nft('#.tokenId')] },
+      // Not described: modifyLiquiditiesWithoutUnlock, which is for a contract that holds the pool manager open.
     } },
   };
 }

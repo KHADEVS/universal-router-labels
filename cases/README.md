@@ -4,7 +4,7 @@ Calls to the Universal Router with what a careful wallet shows for each, or the 
 
 | File | Cases | What they are |
 |---|---|---|
-| `built-to-mislead.json` | 223 | Calls built by hand to mislead: output sent elsewhere, a fee taken after the swap, an address appended to a path, an address that means "you" for one command and nobody for another, an "exact" output that is not guaranteed, a debt left to the signer, an amount of 2^255 that the signer pays, an amount read while the call runs, a minimum in a step that may fail, an approval that ends with the block, a position permit for a stranger, a new position owned by the router, ETH sent along with a position call, a position call encoded more loosely than the position manager accepts, a command read differently by an older router, a sweep minimum with bits above the 160 the router checks, inputs on which `abi.decode` reverts. 52 of them must be refused. |
+| `built-to-mislead.json` | 262 | Calls built by hand to mislead: output sent elsewhere, a fee taken after the swap, an address appended to a path, an address that means "you" for one command and nobody for another, an "exact" output that is not guaranteed, a debt left to the signer, an amount of 2^255 that the signer pays, an amount read while the call runs, a minimum in a step that may fail, an approval that ends with the block, a position permit for a stranger, a new position owned by the router, a position or an approval given away behind a harmless first call, ETH sent along with a position call, a position call encoded more loosely than the position manager accepts, a command read differently by an older router, a sweep minimum with bits above the 160 the router checks, inputs on which `abi.decode` reverts. 56 of them must be refused. |
 | `for-wallets.json` | 5 | Small transactions to open in a wallet, see below. |
 | `../registry-tests/*.tests.json` | 24 | Real Mainnet transactions, in the test format of the ERC-7730 registry. |
 
@@ -35,7 +35,7 @@ Each one sends 0.00001 ETH to the 2.0 router on Mainnet, needs no token approval
 }
 ```
 
-`router` says which descriptor applies. Six cases have none: they go straight to a contract of `descriptorsOfCalledContracts`, the v4 position manager. `display` is the list of fields in order, one `Label: value` per line, groups flattened. A case with `refused` has no display: the reader must show nothing of the call and say it cannot read it.
+`router` says which descriptor applies. 41 cases have none: they go straight to a contract of `descriptorsOfCalledContracts`, the v4 position manager. `display` is the list of fields in order, one `Label: value` per line, groups flattened. A case with `refused` has no display: the reader must show nothing of the call and say it cannot read it.
 
 How values are written here:
 

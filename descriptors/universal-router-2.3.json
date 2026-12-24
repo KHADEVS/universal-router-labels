@@ -1898,6 +1898,28 @@
                             }
                           },
                           {
+                            "path": "~.poolKey.fee",
+                            "label": "Pool Fee",
+                            "switch": {
+                              "expression": {
+                                "path": "~.poolKey.fee"
+                              },
+                              "cases": {
+                                "0x800000": {
+                                  "label": "Chosen by the pool hook"
+                                },
+                                "$default": {
+                                  "format": "unit",
+                                  "params": {
+                                    "base": "%",
+                                    "decimals": 4,
+                                    "prefix": false
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
                             "path": "~.poolKey.hooks",
                             "label": "Pool hook",
                             "format": "addressName",
@@ -4218,6 +4240,28 @@
                             }
                           },
                           {
+                            "path": "~.poolKey.fee",
+                            "label": "Pool Fee",
+                            "switch": {
+                              "expression": {
+                                "path": "~.poolKey.fee"
+                              },
+                              "cases": {
+                                "0x800000": {
+                                  "label": "Chosen by the pool hook"
+                                },
+                                "$default": {
+                                  "format": "unit",
+                                  "params": {
+                                    "base": "%",
+                                    "decimals": 4,
+                                    "prefix": false
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
                             "path": "~.poolKey.hooks",
                             "label": "Pool hook",
                             "format": "addressName",
@@ -6524,6 +6568,28 @@
                                     "types": [
                                       "token"
                                     ]
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "path": "~.poolKey.fee",
+                            "label": "Pool Fee",
+                            "switch": {
+                              "expression": {
+                                "path": "~.poolKey.fee"
+                              },
+                              "cases": {
+                                "0x800000": {
+                                  "label": "Chosen by the pool hook"
+                                },
+                                "$default": {
+                                  "format": "unit",
+                                  "params": {
+                                    "base": "%",
+                                    "decimals": 4,
+                                    "prefix": false
                                   }
                                 }
                               }

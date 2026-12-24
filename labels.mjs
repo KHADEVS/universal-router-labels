@@ -1,7 +1,9 @@
-// Writes LABELS.md: what the user reads for each command, taken from the 2.1 descriptor, then what 2.3 changes.
+// Writes LABELS.md: what the user reads for each command, taken from the 2.1 descriptor, then what 2.3 changes, then the
+// v4 position manager.
 import fs from 'node:fs';
+import { FunctionFragment } from 'ethers';
 const load = (name) => JSON.parse(fs.readFileSync(`descriptors/${name}.json`));
-const d = load('universal-router-2.1');
+const d = load('universal-router-2.1'), pm = load('v4-position-manager');
 const COMMANDS = { '0x00': 'V3_SWAP_EXACT_IN', '0x01': 'V3_SWAP_EXACT_OUT', '0x02': 'PERMIT2_TRANSFER_FROM', '0x03': 'PERMIT2_PERMIT_BATCH', '0x04': 'SWEEP', '0x05': 'TRANSFER', '0x06': 'PAY_PORTION', '0x07': 'PAY_PORTION_FULL_PRECISION', '0x08': 'V2_SWAP_EXACT_IN', '0x09': 'V2_SWAP_EXACT_OUT', '0x0a': 'PERMIT2_PERMIT', '0x0b': 'WRAP_ETH', '0x0c': 'UNWRAP_WETH', '0x0d': 'PERMIT2_TRANSFER_FROM_BATCH', '0x0e': 'BALANCE_CHECK_ERC20', '0x0f': 'UNWRAP_WETH_EXACT', '0x10': 'V4_SWAP', '0x11': 'V3_POSITION_MANAGER_PERMIT', '0x12': 'V3_POSITION_MANAGER_CALL', '0x14': 'V4_POSITION_MANAGER_CALL', '0x13': 'V4_INITIALIZE_POOL', '0x15': 'RESOLVE', '0x16': 'V4_PROTOCOL_FEE_UPDATE', '0x17': 'V3_PROTOCOL_FEE_UPDATE', '0x21': 'EXECUTE_SUB_PLAN', '0x40': 'ACROSS_V4_DEPOSIT_V3' };
 const ACTIONS = { '0x06': 'SWAP_EXACT_IN_SINGLE', '0x07': 'SWAP_EXACT_IN', '0x08': 'SWAP_EXACT_OUT_SINGLE', '0x09': 'SWAP_EXACT_OUT', '0x0b': 'SETTLE', '0x0c': 'SETTLE_ALL', '0x0e': 'TAKE', '0x0f': 'TAKE_ALL', '0x10': 'TAKE_PORTION' };
 
@@ -9,10 +11,12 @@ const ACTIONS = { '0x06': 'SWAP_EXACT_IN_SINGLE', '0x07': 'SWAP_EXACT_IN', '0x08
 const ways = (f, when = {}) => (f === 'reject' ? [{ when, refused: true }] : !f.switch ? [{ when, params: f.params ?? {}, words: Object.keys(when).length ? f.label : undefined }]
   : Object.entries(f.switch.cases).flatMap(([k, c]) => ways(c, { ...when, [f.switch.expression.path.split('.').pop()]: k })));
 const RESOLVED = 'an amount that a contract gives';
-const MAX = { '0xffffffffffffffffffffffffffffffff': 'type(uint128).max', '0xffffffffffff': 'the maximum' };
+const MAX = { '0xffffffffffffffffffffffffffffffff': 'type(uint128).max', '0xffffffffffff': 'the maximum', '0x800000': '`0x800000`' };
 const from = (t) => (t === '0x00' ? '0' : t.startsWith('0x8') ? '2^255' : 'the maximum');
 function field(f, you = 'you') {
   if (f.interaction) return 'the commands of the sub-plan, as below';
+  if (f.format === 'calldata') return 'each call, shown as it is alone';
+  if (f.format === 'enum') return `**${f.label}** (${Object.values(pm.metadata.enums[f.params.$ref.split('.').pop()]).map((x) => `"${x}"`).join(' or ')})`;
   if (f.format === 'customEncoding' || f.visible === 'never' || (f.switch && f.path.endsWith('.[]'))) return null;
   if (f.fields) return `for each one: ${f.fields.map((x) => field(x, you)).join(' · ')}`;
   // no amount in the call: words, then the token
@@ -75,17 +79,26 @@ for (const [names, now, before] of [[COMMANDS, newer, cases], [ACTIONS, inside(n
 out.push('');
 
 // The v4 position manager has a descriptor of its own, used for command 0x14 and for direct calls.
-const pm = load('v4-position-manager');
 const PM_ACTIONS = { '0x00': 'INCREASE_LIQUIDITY', '0x01': 'DECREASE_LIQUIDITY', '0x02': 'MINT_POSITION', '0x03': 'BURN_POSITION', '0x04': 'INCREASE_LIQUIDITY_FROM_DELTAS', '0x05': 'MINT_POSITION_FROM_DELTAS', '0x0b': 'SETTLE', '0x0d': 'SETTLE_PAIR', '0x0e': 'TAKE', '0x11': 'TAKE_PAIR', '0x12': 'CLOSE_CURRENCY', '0x13': 'CLEAR_OR_TAKE', '0x14': 'SWEEP', '0x15': 'WRAP', '0x16': 'UNWRAP' };
 const pmTop = Object.values(pm.display.formats)[0];
 out.push('## The v4 position manager', '',
-  'Generated from `descriptors/v4-position-manager.json`, for `modifyLiquidities`: called directly, or by the router for command `0x14`.',
+  'Generated from `descriptors/v4-position-manager.json`. First `modifyLiquidities`, called directly, in a `multicall`, or by the router for command `0x14`.',
   `A call starts with **${pmTop.intent}**, then **Native Amount** when a direct call sends ETH, one group per action, and **Valid Until**. Here \`0x…01\` is the caller, which is the router when the call comes through it.`, '',
   '| Action | Group | Fields |', '|---|---|---|');
 // the actions sit in the one case of the switch on the first word of unlockData, the tuple (actions, params)
 const unlock = Object.values(Object.values(pmTop.fields.find((f) => f.switch).switch.cases)[0])[0];
 for (const [code, c] of Object.entries(unlock.fields.find((f) => f.switch).switch.cases)) if (code !== '$default') out.push(row(code, PM_ACTIONS[code], Object.values(c)[0], 'the caller'));
-out.push('', 'Any other action: refused.', '',
+// Its other functions, one row for those that read the same.
+const others = new Map(), isEth = (f) => f.path === '@.value', noEth = new Set();
+for (const [signature, spec] of Object.entries(pm.display.formats).slice(1)) {
+  const f = FunctionFragment.from('function ' + signature), text = `${spec.intent} | ${spec.fields.filter((x) => !isEth(x)).map((x) => field(x)).join(' · ')}`;
+  others.set(text, [...(others.get(text) ?? []), `\`${f.name}(${f.inputs.map((x) => x.name).join(', ')})\``]);
+  if (!spec.fields.some(isEth)) noEth.add(`\`${f.name}\``);
+}
+out.push('', 'Any other action: refused.', '', '### Its other functions', '',
+  `Called directly or in a \`multicall\`. **Native Amount** comes first when ETH is sent, except for ${[...noEth].join(', ').replace(/, ([^,]*)$/, ' and $1')}, which cannot receive any. The words are those of the registry's file for the v3 position manager, where it has the same function.`, '',
+  '| Function | Group | Fields |', '|---|---|---|', ...[...others].map(([text, names]) => `| ${names.join(', ')} | ${text} |`), '',
+  'Any other function: refused.', '',
   '## Choices worth a second opinion', '',
   '- **Minimum Output** on a swap, **Minimum to Receive** only on `TAKE_ALL`, the one step that can pay nobody but the signer. A swap can pay the router first, with a fee taken after it.',
   '- **Exact Output** where the router delivers that amount or fails, **Target Output** where it can deliver less and go through: v2 and v4 swaps before 2.3.',
@@ -101,7 +114,9 @@ out.push('', 'Any other action: refused.', '',
   '- An Across deposit that names no output token is refused: the pool would pick one, and the wallet could not say which.',
   '- In the position manager, actions on an existing position name no pool, so their amounts are raw.',
   '- **Forfeit if at Most** for `CLEAR_OR_TAKE`: what the pool owes is given up when it is this amount or less.',
+  '- Each call of a `multicall` shows the ETH of the whole call again. It is sent once, and any of them can use it.',
+  '- **Create pool if needed**: when the pool exists nothing happens, and the starting price shown is not its price.',
   '- **Amount Set by** on 2.3 names the contract that gives an amount. Whoever wrote the plan chose that contract.',
   '- On 2.2 and 2.3 the token that a v4 step names can be a permissions adapter. The signer then pays the token behind it, and no label can say which (README, point 15).',
-  '- Decoded and not shown: the tokens and fees between the two ends of a route, the price limits per hop, the nonce, deadline and signature of a permit, who relays an Across deposit and from when, and what comes with the signature of `executeSigned`. None of them changes who is paid, or lets the signer pay more than what is shown.', '');
+  '- Decoded and not shown: the tokens and fees between the two ends of a route, the price limits per hop, the tick spacing of a new pool, the nonce, deadline and signature of a permit, who relays an Across deposit and from when, and what comes with the signature of `executeSigned`. None of them changes who is paid, or lets the signer pay more than what is shown.', '');
 fs.writeFileSync('LABELS.md', out.join('\n'));

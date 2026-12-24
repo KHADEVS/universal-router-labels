@@ -16,6 +16,12 @@
     "contractName": "PositionManager",
     "info": {
       "url": "https://uniswap.org/"
+    },
+    "enums": {
+      "operatorAccess": {
+        "true": "Grant",
+        "false": "Revoke"
+      }
     }
   },
   "display": {
@@ -794,6 +800,704 @@
             "format": "date",
             "params": {
               "encoding": "timestamp"
+            }
+          }
+        ]
+      },
+      "multicall(bytes[] data)": {
+        "$id": "multicall",
+        "intent": "Batch position actions",
+        "fields": [
+          {
+            "path": "@.value",
+            "label": "Native Amount",
+            "format": "amount",
+            "visible": {
+              "ifNotIn": [
+                0
+              ]
+            }
+          },
+          {
+            "path": "#.data.[]",
+            "label": "Action",
+            "format": "calldata",
+            "params": {
+              "calleePath": "@.to",
+              "operation": "DELEGATECALL"
+            }
+          }
+        ]
+      },
+      "initializePool((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) key,uint160 sqrtPriceX96)": {
+        "$id": "initialize pool",
+        "intent": "Create pool if needed",
+        "fields": [
+          {
+            "path": "@.value",
+            "label": "Native Amount",
+            "format": "amount",
+            "visible": {
+              "ifNotIn": [
+                0
+              ]
+            }
+          },
+          {
+            "path": "#.key.currency0",
+            "label": "Token",
+            "switch": {
+              "expression": {
+                "path": "#.key.currency0"
+              },
+              "cases": {
+                "0x00": {
+                  "label": "Native currency"
+                },
+                "$default": {
+                  "format": "addressName",
+                  "params": {
+                    "types": [
+                      "token"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "path": "#.key.currency1",
+            "label": "Token",
+            "switch": {
+              "expression": {
+                "path": "#.key.currency1"
+              },
+              "cases": {
+                "0x00": {
+                  "label": "Native currency"
+                },
+                "$default": {
+                  "format": "addressName",
+                  "params": {
+                    "types": [
+                      "token"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "path": "#.key.fee",
+            "label": "Pool Fee",
+            "switch": {
+              "expression": {
+                "path": "#.key.fee"
+              },
+              "cases": {
+                "0x800000": {
+                  "label": "Chosen by the pool hook"
+                },
+                "$default": {
+                  "format": "unit",
+                  "params": {
+                    "base": "%",
+                    "decimals": 4,
+                    "prefix": false
+                  }
+                }
+              }
+            }
+          },
+          {
+            "path": "#.key.hooks",
+            "label": "Pool hook",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "contract"
+              ]
+            },
+            "visible": {
+              "ifNotIn": [
+                "0x0000000000000000000000000000000000000000"
+              ]
+            }
+          },
+          {
+            "path": "#.sqrtPriceX96",
+            "label": "Starting Price (sqrt, Q96)",
+            "format": "raw"
+          }
+        ]
+      },
+      "permit(address owner,((address token,uint160 amount,uint48 expiration,uint48 nonce) details,address spender,uint256 sigDeadline) permitSingle,bytes signature)": {
+        "$id": "permit2 permit",
+        "intent": "Approve",
+        "fields": [
+          {
+            "path": "@.value",
+            "label": "Native Amount",
+            "format": "amount",
+            "visible": {
+              "ifNotIn": [
+                0
+              ]
+            }
+          },
+          {
+            "path": "#.permitSingle.details.amount",
+            "label": "Allow Spending",
+            "format": "tokenAmount",
+            "params": {
+              "tokenPath": "#.permitSingle.details.token",
+              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+              "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
+              "message": "Unlimited"
+            }
+          },
+          {
+            "path": "#.permitSingle.details.expiration",
+            "label": "Approval Expires",
+            "switch": {
+              "expression": {
+                "path": "#.permitSingle.details.expiration"
+              },
+              "cases": {
+                "0x00": {
+                  "label": "After this block"
+                },
+                "0xffffffffffff": {
+                  "label": "Never"
+                },
+                "$default": {
+                  "format": "date",
+                  "params": {
+                    "encoding": "timestamp"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "path": "#.permitSingle.spender",
+            "label": "Spender",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ],
+              "sources": [
+                "local",
+                "ens"
+              ]
+            }
+          },
+          {
+            "path": "#.owner",
+            "label": "Owner",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ],
+              "sources": [
+                "local",
+                "ens"
+              ]
+            }
+          }
+        ]
+      },
+      "permitBatch(address owner,((address token,uint160 amount,uint48 expiration,uint48 nonce)[] details,address spender,uint256 sigDeadline) _permitBatch,bytes signature)": {
+        "$id": "permit2 permit batch",
+        "intent": "Approve",
+        "fields": [
+          {
+            "path": "@.value",
+            "label": "Native Amount",
+            "format": "amount",
+            "visible": {
+              "ifNotIn": [
+                0
+              ]
+            }
+          },
+          {
+            "path": "#._permitBatch.details.[]",
+            "fields": [
+              {
+                "path": "amount",
+                "label": "Allow Spending",
+                "format": "tokenAmount",
+                "params": {
+                  "tokenPath": "token",
+                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                  "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
+                  "message": "Unlimited"
+                }
+              },
+              {
+                "path": "expiration",
+                "label": "Approval Expires",
+                "switch": {
+                  "expression": {
+                    "path": "expiration"
+                  },
+                  "cases": {
+                    "0x00": {
+                      "label": "After this block"
+                    },
+                    "0xffffffffffff": {
+                      "label": "Never"
+                    },
+                    "$default": {
+                      "format": "date",
+                      "params": {
+                        "encoding": "timestamp"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "path": "#._permitBatch.spender",
+            "label": "Spender",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ],
+              "sources": [
+                "local",
+                "ens"
+              ]
+            }
+          },
+          {
+            "path": "#.owner",
+            "label": "Owner",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ],
+              "sources": [
+                "local",
+                "ens"
+              ]
+            }
+          }
+        ]
+      },
+      "transferFrom(address from,address to,uint256 id)": {
+        "$id": "transfer",
+        "intent": "Transfer position NFT",
+        "fields": [
+          {
+            "path": "#.id",
+            "label": "Position",
+            "format": "nftName",
+            "params": {
+              "collectionPath": "@.to"
+            }
+          },
+          {
+            "path": "#.to",
+            "label": "Recipient",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ],
+              "sources": [
+                "local",
+                "ens"
+              ]
+            }
+          },
+          {
+            "path": "#.from",
+            "label": "From",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ],
+              "sources": [
+                "local",
+                "ens"
+              ]
+            }
+          }
+        ]
+      },
+      "safeTransferFrom(address from,address to,uint256 id)": {
+        "$id": "safe transfer",
+        "intent": "Transfer position NFT",
+        "fields": [
+          {
+            "path": "#.id",
+            "label": "Position",
+            "format": "nftName",
+            "params": {
+              "collectionPath": "@.to"
+            }
+          },
+          {
+            "path": "#.to",
+            "label": "Recipient",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ],
+              "sources": [
+                "local",
+                "ens"
+              ]
+            }
+          },
+          {
+            "path": "#.from",
+            "label": "From",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ],
+              "sources": [
+                "local",
+                "ens"
+              ]
+            }
+          }
+        ]
+      },
+      "safeTransferFrom(address from,address to,uint256 id,bytes data)": {
+        "$id": "safe transfer with data",
+        "intent": "Transfer position NFT",
+        "fields": [
+          {
+            "path": "#.id",
+            "label": "Position",
+            "format": "nftName",
+            "params": {
+              "collectionPath": "@.to"
+            }
+          },
+          {
+            "path": "#.to",
+            "label": "Recipient",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ],
+              "sources": [
+                "local",
+                "ens"
+              ]
+            }
+          },
+          {
+            "path": "#.from",
+            "label": "From",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ],
+              "sources": [
+                "local",
+                "ens"
+              ]
+            }
+          },
+          {
+            "path": "#.data",
+            "label": "Data for Recipient",
+            "format": "raw",
+            "visible": {
+              "ifNotIn": [
+                "0x"
+              ]
+            }
+          }
+        ]
+      },
+      "approve(address spender,uint256 id)": {
+        "$id": "approve",
+        "intent": "Approve position operator",
+        "fields": [
+          {
+            "path": "#.spender",
+            "label": "Operator",
+            "switch": {
+              "expression": {
+                "path": "#.spender"
+              },
+              "cases": {
+                "0x00": {
+                  "label": "Nobody"
+                },
+                "$default": {
+                  "format": "addressName",
+                  "params": {
+                    "types": [
+                      "eoa",
+                      "contract"
+                    ],
+                    "sources": [
+                      "local",
+                      "ens"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "path": "#.id",
+            "label": "Position",
+            "format": "nftName",
+            "params": {
+              "collectionPath": "@.to"
+            }
+          }
+        ]
+      },
+      "setApprovalForAll(address operator,bool approved)": {
+        "$id": "approve for all",
+        "intent": "Set operator for all NFTs",
+        "fields": [
+          {
+            "path": "#.approved",
+            "label": "Access",
+            "format": "enum",
+            "params": {
+              "$ref": "$.metadata.enums.operatorAccess"
+            }
+          },
+          {
+            "path": "#.operator",
+            "label": "Operator",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ],
+              "sources": [
+                "local",
+                "ens"
+              ]
+            }
+          }
+        ]
+      },
+      "permit(address spender,uint256 tokenId,uint256 deadline,uint256 nonce,bytes signature)": {
+        "$id": "permit",
+        "intent": "Approve operator by permit",
+        "fields": [
+          {
+            "path": "@.value",
+            "label": "Native Amount",
+            "format": "amount",
+            "visible": {
+              "ifNotIn": [
+                0
+              ]
+            }
+          },
+          {
+            "path": "#.spender",
+            "label": "Operator",
+            "switch": {
+              "expression": {
+                "path": "#.spender"
+              },
+              "cases": {
+                "0x00": {
+                  "label": "Nobody"
+                },
+                "$default": {
+                  "format": "addressName",
+                  "params": {
+                    "types": [
+                      "eoa",
+                      "contract"
+                    ],
+                    "sources": [
+                      "local",
+                      "ens"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "path": "#.tokenId",
+            "label": "Position",
+            "format": "nftName",
+            "params": {
+              "collectionPath": "@.to"
+            }
+          }
+        ]
+      },
+      "permitForAll(address owner,address operator,bool approved,uint256 deadline,uint256 nonce,bytes signature)": {
+        "$id": "permit for all",
+        "intent": "Set operator for all NFTs by permit",
+        "fields": [
+          {
+            "path": "@.value",
+            "label": "Native Amount",
+            "format": "amount",
+            "visible": {
+              "ifNotIn": [
+                0
+              ]
+            }
+          },
+          {
+            "path": "#.approved",
+            "label": "Access",
+            "format": "enum",
+            "params": {
+              "$ref": "$.metadata.enums.operatorAccess"
+            }
+          },
+          {
+            "path": "#.operator",
+            "label": "Operator",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ],
+              "sources": [
+                "local",
+                "ens"
+              ]
+            }
+          },
+          {
+            "path": "#.owner",
+            "label": "Owner",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "eoa",
+                "contract"
+              ],
+              "sources": [
+                "local",
+                "ens"
+              ]
+            }
+          }
+        ]
+      },
+      "revokeNonce(uint256 nonce)": {
+        "$id": "revoke nonce",
+        "intent": "Cancel a signed permit",
+        "fields": [
+          {
+            "path": "@.value",
+            "label": "Native Amount",
+            "format": "amount",
+            "visible": {
+              "ifNotIn": [
+                0
+              ]
+            }
+          },
+          {
+            "path": "#.nonce",
+            "label": "Permit Nonce",
+            "format": "raw"
+          }
+        ]
+      },
+      "subscribe(uint256 tokenId,address newSubscriber,bytes data)": {
+        "$id": "subscribe",
+        "intent": "Subscribe position",
+        "fields": [
+          {
+            "path": "@.value",
+            "label": "Native Amount",
+            "format": "amount",
+            "visible": {
+              "ifNotIn": [
+                0
+              ]
+            }
+          },
+          {
+            "path": "#.tokenId",
+            "label": "Position",
+            "format": "nftName",
+            "params": {
+              "collectionPath": "@.to"
+            }
+          },
+          {
+            "path": "#.newSubscriber",
+            "label": "Subscriber",
+            "format": "addressName",
+            "params": {
+              "types": [
+                "contract"
+              ]
+            }
+          },
+          {
+            "path": "#.data",
+            "label": "Data for Subscriber",
+            "format": "raw",
+            "visible": {
+              "ifNotIn": [
+                "0x"
+              ]
+            }
+          }
+        ]
+      },
+      "unsubscribe(uint256 tokenId)": {
+        "$id": "unsubscribe",
+        "intent": "Unsubscribe position",
+        "fields": [
+          {
+            "path": "@.value",
+            "label": "Native Amount",
+            "format": "amount",
+            "visible": {
+              "ifNotIn": [
+                0
+              ]
+            }
+          },
+          {
+            "path": "#.tokenId",
+            "label": "Position",
+            "format": "nftName",
+            "params": {
+              "collectionPath": "@.to"
             }
           }
         ]
