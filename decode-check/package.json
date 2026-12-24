@@ -8,5 +8,9 @@
     "@ethereumjs/evm": "10.2.0",
     "ethers": "6.13.4",
     "solc": "0.9.0"
+  },
+  "overrides": {
+    "tmp": "0.2.7",
+    "ws": "8.23.1"
   }
 }
