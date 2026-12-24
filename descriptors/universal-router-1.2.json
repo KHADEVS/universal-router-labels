@@ -35,23 +35,11 @@
             }
           },
           {
-            "path": "#.commands",
-            "visible": "never",
-            "format": "customEncoding",
-            "params": {
-              "type": "sequence",
-              "element": {
-                "type": "packed_uint",
-                "length": 1
-              }
-            }
-          },
-          {
             "path": "#.inputs.[]",
             "label": "Step",
             "switch": {
               "expression": {
-                "path": "#.commands.[$index]",
+                "path": "#.commands.[]",
                 "mask": "0x3f"
               },
               "cases": {
@@ -67,6 +55,7 @@
                           "entries": [
                             {
                               "name": "first",
+                              "visible": "never",
                               "schema": {
                                 "type": "packed_address",
                                 "length": 20
@@ -81,6 +70,7 @@
                                   "entries": [
                                     {
                                       "name": "fee",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_uint",
                                         "length": 3
@@ -88,6 +78,7 @@
                                     },
                                     {
                                       "name": "token",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_address",
                                         "length": 20
@@ -163,6 +154,7 @@
                           "entries": [
                             {
                               "name": "first",
+                              "visible": "never",
                               "schema": {
                                 "type": "packed_address",
                                 "length": 20
@@ -177,6 +169,7 @@
                                   "entries": [
                                     {
                                       "name": "fee",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_uint",
                                         "length": 3
@@ -184,6 +177,7 @@
                                     },
                                     {
                                       "name": "token",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_address",
                                         "length": 20
@@ -754,23 +748,11 @@
             }
           },
           {
-            "path": "#.commands",
-            "visible": "never",
-            "format": "customEncoding",
-            "params": {
-              "type": "sequence",
-              "element": {
-                "type": "packed_uint",
-                "length": 1
-              }
-            }
-          },
-          {
             "path": "#.inputs.[]",
             "label": "Step",
             "switch": {
               "expression": {
-                "path": "#.commands.[$index]",
+                "path": "#.commands.[]",
                 "mask": "0x3f"
               },
               "cases": {
@@ -786,6 +768,7 @@
                           "entries": [
                             {
                               "name": "first",
+                              "visible": "never",
                               "schema": {
                                 "type": "packed_address",
                                 "length": 20
@@ -800,6 +783,7 @@
                                   "entries": [
                                     {
                                       "name": "fee",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_uint",
                                         "length": 3
@@ -807,6 +791,7 @@
                                     },
                                     {
                                       "name": "token",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_address",
                                         "length": 20
@@ -882,6 +867,7 @@
                           "entries": [
                             {
                               "name": "first",
+                              "visible": "never",
                               "schema": {
                                 "type": "packed_address",
                                 "length": 20
@@ -896,6 +882,7 @@
                                   "entries": [
                                     {
                                       "name": "fee",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_uint",
                                         "length": 3
@@ -903,6 +890,7 @@
                                     },
                                     {
                                       "name": "token",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_address",
                                         "length": 20

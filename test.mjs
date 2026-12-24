@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { AbiCoder, Interface, id } from 'ethers';
 import { render, Refused } from './reader.mjs';
+import { problems } from './rules.mjs';
 
 const c = AbiCoder.defaultAbiCoder();
 const load = (v) => JSON.parse(fs.readFileSync(`descriptors/universal-router-${v}.json`));
@@ -82,7 +83,11 @@ it('a permit inside the plan shows the spender and the amount', () => {
 it('the revert-allowed flag does not hide the command', () => {
   assert.equal(shown(D20, tx('0x80', [v3(path(DAI, 500, USDC))])).length, 4);
 });
-it('more commands than inputs is refused', () => refused(D20, tx('0x0004', [v3(path(DAI, 500, USDC))]), /as many tags/));
+it('more commands than inputs is refused', () => {
+  refused(D20, tx('0x0004', [v3(path(DAI, 500, USDC))]), /#\.commands\.\[\] has 2 elements, 1 expected/);
+  refused(D20, tx('0x00', []), /1 elements, 0 expected/); // nothing to show, and still no match
+});
+it('more inputs than commands is refused', () => refused(D20, tx('0x00', [v3(path(DAI, 500, USDC)), '0x']), /1 elements, 2 expected/));
 it('commands without a label are refused', () => {
   for (const k of ['0x0f', '0x15', '0x20', '0x22', '0x3f']) refused(D20, tx(k, ['0x']), /no case/);
 });
@@ -120,15 +125,32 @@ it('1.x: an NFT purchase, a v4 swap and a position call are refused', () => {
   refused(D10, tx('0x0e', ['0x'], { to: R10 }), /no case/); // no balance check on the first router
   refused(D12, tx('0x22', ['0x'], { to: R12 }), /no case/); // the approval of an NFT marketplace
 });
-it('a sweep minimum with bits above 160 is shown as each router checks it', () => {
-  // From 1.2 on the router keeps the low 160 bits of the word: here a minimum of 1 unit, not one beyond any supply.
+it('a sweep minimum with bits above 160 is refused, except on the router that checks them', () => {
+  // From 1.2 on the router keeps the low 160 bits of the word: it would check a minimum of 1 unit, not this one.
   const s = c.encode(['address', 'address', 'uint256'], [USDC, FLAG_ME, (1n << 255n) | 1n]);
-  for (const [d, to] of [[D12, R12], [D20, R20], [D21, R21]]) {
-    assert.deepEqual(shown(d, tx('0x04', [s], { to })).slice(0, 2), ['Collect at Least: 0.000001 USDC', 'Recipient: You']);
-  }
+  for (const [d, to] of [[D12, R12], [D20, R20], [D21, R21]]) refused(d, tx('0x04', [s], { to }), /uint160 with higher bits set/);
   // The first router decodes the whole word, and that is the floor it checks.
   assert.deepEqual(shown(D10, tx('0x04', [s], { to: R10 })).slice(0, 2), [
     'Collect at Least: 57896044618658097711785492504343953926634992332820282019728792003956564.819969 USDC', 'Recipient: You']);
+});
+
+// --- inputs that abi.decode would not read, or not as the router does ---
+// The words of a plain swap: recipient, amountIn, amountOutMinimum, offset of the path, payerIsUser, then the path.
+const swapWords = strip(v3(path(DAI, 500, USDC))).match(/.{64}/g);
+const withWord = (i, hex) => '0x' + swapWords.map((w, k) => (k === i ? hex.padStart(64, '0') : w)).join('');
+it('a recipient or a boolean with other bits set is refused, though the router reads them', () => {
+  refused(D20, tx('0x00', [withWord(0, 'ff' + strip(BAD))]), /address with higher bits set/);
+  refused(D20, tx('0x00', [withWord(4, '2')]), /a bool that is neither 0 nor 1/);
+});
+it('an offset or a length that leaves the input is refused', () => {
+  refused(D20, tx('0x00', [withWord(3, 'ffff')]), /leaves the data/);
+  refused(D20, tx('0x00', [withWord(5, 'ffff')]), /leaves the data/);
+  refused(D20, tx('0x00', [withWord(3, 'f'.repeat(64))]), /leaves the data/);
+});
+it('bytes that the type does not describe change nothing, and padding may be missing', () => {
+  const plain = shown(D20, tx('0x00', [v3(path(DAI, 500, USDC))]));
+  assert.deepEqual(shown(D20, tx('0x00', [v3(path(DAI, 500, USDC)) + strip(BAD)])), plain);
+  assert.deepEqual(shown(D20, tx('0x00', ['0x' + swapWords.join('').slice(0, 6 * 64 + 2 * 43)])), plain); // cut after the 43 bytes of the path
 });
 
 // --- calls forwarded to the v3 position manager (moving a position to v4) ---
@@ -311,6 +333,22 @@ it('2.1: a signed route shows the same plan', () => {
   const l = shown(D21, { from: ME, to: R21, value: 0n, input: input.replace('XXXXXXXX', sel) });
   assert.ok(l.includes('Send: 1000 DAI') && l.some(isBad('Recipient')) && l.at(-1).startsWith('Valid Until'));
   refused(D20, { from: ME, to: R20, value: 0n, input: input.replace('XXXXXXXX', sel) }, /unknown selector/);
+});
+
+// --- the rules of the draft that its JSON schema does not check ---
+test('the descriptors follow the rules that the schema cannot check', () => {
+  for (const [name, d] of [['1.0', D10], ['1.2', D12], ['2.0', D20], ['2.1', D21], ['positions', DPM]]) assert.deepEqual(problems(d), [], name);
+});
+test('a descriptor that breaks one of these rules is found', () => {
+  const change = (d, from, to) => { const s = JSON.stringify(d); assert.ok(s.includes(from), from); return problems(JSON.parse(s.replaceAll(from, to))); };
+  assert.match(change(D20, '"#.commands.[]"', '"#.commands.[$index]"')[0], /\$index is used/);
+  assert.match(change(D20, '"name":"fee","visible":"never"', '"name":"fee"')[0], /fee is neither shown nor hidden/);
+  assert.match(change(D20, '"path":"#.inputs.[]"', '"path":"#.inputs"')[0], /#\.commands\.\[\] is read outside a list/);
+  assert.match(change(D20, '"0x01":{"(address recipient', '"0x0000":{"(address recipient')[0], /two keys match the same value/);
+  // the entry `first` gets a field that shows it, and keeps its own `visible`
+  const twice = JSON.parse(JSON.stringify(D20));
+  for (const f of Object.values(twice.display.formats)) Object.values(f.fields.find((x) => x.switch).switch.cases['0x00'])[0].fields.push({ path: '~.path.first', label: 'Token' });
+  assert.match(problems(twice)[0], /path\.first is shown by a field, and carries its own display/);
 });
 
 // Each run rewrites cases/built-to-mislead.json; cases.mjs replays it, and CI checks it is the committed one.

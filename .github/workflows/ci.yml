@@ -17,3 +17,6 @@ jobs:
       - name: the cases are the ones the tests write
         run: git diff --exit-code cases
       - run: node survey/wrong-version.mjs
+      - name: the reader decodes like Solidity 0.9.0
+        run: npm ci --ignore-scripts && node check.mjs
+        working-directory: decode-check

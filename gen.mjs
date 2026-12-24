@@ -43,26 +43,19 @@ const payer = { path: '~.payerIsUser', label: 'Paid by you', format: 'raw', visi
 const percent = (path, label, decimals) => ({ path, label, format: 'unit', params: { base: '%', decimals, prefix: false } });
 
 // token (20) | fee (3) | token (20) | fee (3) | token (20) ... A length other than 20 + 23n is an error, which is
-// what stops an appended address from being shown as the output token (registry#3136). The entries carry no label
-// or format, so they are decoded and not shown: the amounts read them through `tokenPath`.
+// what stops an appended address from being shown as the output token (registry#3136). The entries are only read, by
+// the `tokenPath` of the amounts, and an entry that is not shown has to say so.
+const hidden = (name, type, length) => ({ name, visible: 'never', schema: { type, length } });
 const packedPath = {
   path: '~.path', format: 'customEncoding',
   params: {
     type: 'object',
     entries: [
-      { name: 'first', schema: { type: 'packed_address', length: 20 } },
-      {
-        name: 'hops',
-        schema: { type: 'sequence', element: { type: 'object', entries: [
-          { name: 'fee', schema: { type: 'packed_uint', length: 3 } },
-          { name: 'token', schema: { type: 'packed_address', length: 20 } },
-        ] } },
-      },
+      hidden('first', 'packed_address', 20),
+      { name: 'hops', schema: { type: 'sequence', element: { type: 'object', entries: [hidden('fee', 'packed_uint', 3), hidden('token', 'packed_address', 20)] } } },
     ],
   },
 };
-// one byte per command or action, as many as there are inputs
-const tags = (path) => ({ path, visible: 'never', format: 'customEncoding', params: { type: 'sequence', element: { type: 'packed_uint', length: 1 } } });
 const SCHEMA = 'https://eips.ethereum.org/assets/eip-7730/erc7730-v2.2.0.schema.json';
 const V3_FIRST = '~.path.first', V3_LAST = '~.path.hops.[-1].token';
 
@@ -96,8 +89,8 @@ export function build(version, chainId = 1) {
   const single = v21 ? ',uint256 minHopPriceX36' : '';
   const multi = v21 ? ',uint256[] minHopPriceX36' : '';
   // The minimum of SWEEP. The first router decodes it with abi.decode as a uint256. From 1.2 on, the router reads it
-  // in assembly into a uint160 and checks only those 160 bits: read as a uint256, a word with higher bits set would
-  // show a floor the router does not apply (README, point 10).
+  // in assembly into a uint160 and checks only those 160 bits. Declared as a uint256, a word with higher bits set would
+  // decode, and show a floor the router does not apply. As a uint160 it does not decode (README, point 10).
   const sweepMinimum = version === '1.0' ? 'uint256' : 'uint160';
 
   const actions = {
@@ -172,8 +165,7 @@ export function build(version, chainId = 1) {
     '0x0e': { '(address owner,address token,uint256 minBalance)': { intent: 'Check', fields: [
       amount('~.minBalance', 'Require Balance of', '~.token'), { path: '~.owner', label: 'Owner', format: 'addressName', params: { types: ['eoa', 'contract'] } } ] } },
     '0x10': { '(bytes actions,bytes[] params)': { intent: 'Swap', fields: [
-      tags('~.actions'),
-      { path: '~.params.[]', label: 'Pool action', switch: { expression: { path: '~.actions.[$index]' }, cases: actions } },
+      { path: '~.params.[]', label: 'Pool action', switch: { expression: { path: '~.actions.[]' }, cases: actions } },
     ] } },
     '0x03': { '(((address token,uint160 amount,uint48 expiration,uint48 nonce)[] details,address spender,uint256 sigDeadline) permit,bytes signature)': {
       intent: 'Approve', fields: [
@@ -234,10 +226,9 @@ export function build(version, chainId = 1) {
   if (version === '1.0') for (const k of ['0x0e', '0x21']) delete cases[k];
   const mask = v21 ? '0x7f' : version === '1.0' ? '0x1f' : '0x3f';
 
-  const fields = [
-    tags('#.commands'),
-    { path: '#.inputs.[]', label: 'Step', switch: { expression: { path: '#.commands.[$index]', mask }, cases } },
-  ];
+  // Each byte of `commands` says how to read the input at the same position. The router requires as many of one as of
+  // the other, and so does the format.
+  const steps = { path: '#.inputs.[]', label: 'Step', switch: { expression: { path: '#.commands.[]', mask }, cases } };
   const native = { path: '@.value', label: 'Native Amount', format: 'amount', visible: { ifNotIn: [0] } };
   return {
     $schema: SCHEMA,
@@ -246,12 +237,12 @@ export function build(version, chainId = 1) {
       ...(older ? {} : { constants: { v3PositionManager: POSITION_MANAGERS[chainId].v3, v4PositionManager: POSITION_MANAGERS[chainId].v4 } }) },
     display: { formats: {
       'execute(bytes commands,bytes[] inputs,uint256 deadline)': { $id: 'execute with deadline', intent: 'Uniswap trade',
-        fields: [native, ...fields, { path: '#.deadline', label: 'Valid Until', format: 'date', params: { encoding: 'timestamp' } }] },
-      'execute(bytes commands,bytes[] inputs)': { $id: 'execute', intent: 'Uniswap trade', fields: [native, ...fields] },
+        fields: [native, steps, { path: '#.deadline', label: 'Valid Until', format: 'date', params: { encoding: 'timestamp' } }] },
+      'execute(bytes commands,bytes[] inputs)': { $id: 'execute', intent: 'Uniswap trade', fields: [native, steps] },
       // The route is also signed by a third party, for hooks that ask for it. That signature limits nothing for the user.
       ...(v21 ? { 'executeSigned(bytes commands,bytes[] inputs,bytes32 intent,bytes32 data,bool verifySender,bytes32 nonce,bytes signature,uint256 deadline)': {
         $id: 'execute signed', intent: 'Uniswap trade',
-        fields: [native, ...fields, { path: '#.deadline', label: 'Valid Until', format: 'date', params: { encoding: 'timestamp' } }] } } : {}),
+        fields: [native, steps, { path: '#.deadline', label: 'Valid Until', format: 'date', params: { encoding: 'timestamp' } }] } } : {}),
     } },
   };
 }
@@ -310,8 +301,7 @@ export function buildPositions(chainId = 1) {
       'modifyLiquidities(bytes unlockData,uint256 deadline)': { $id: 'modify liquidities', intent: 'Manage liquidity', fields: [
         { path: '#.unlockData', switch: { expression: { path: '#.unlockData.[0:32]' }, cases: {
           [STRICT_HEAD]: { '(bytes actions,bytes[] params)': { fields: [
-            tags('~.actions'),
-            { path: '~.params.[]', label: 'Step', switch: { expression: { path: '~.actions.[$index]' }, cases: actions } },
+            { path: '~.params.[]', label: 'Step', switch: { expression: { path: '~.actions.[]' }, cases: actions } },
           ] } },
         } } },
         { path: '#.deadline', label: 'Valid Until', format: 'date', params: { encoding: 'timestamp' } },

@@ -43,23 +43,11 @@
             }
           },
           {
-            "path": "#.commands",
-            "visible": "never",
-            "format": "customEncoding",
-            "params": {
-              "type": "sequence",
-              "element": {
-                "type": "packed_uint",
-                "length": 1
-              }
-            }
-          },
-          {
             "path": "#.inputs.[]",
             "label": "Step",
             "switch": {
               "expression": {
-                "path": "#.commands.[$index]",
+                "path": "#.commands.[]",
                 "mask": "0x7f"
               },
               "cases": {
@@ -75,6 +63,7 @@
                           "entries": [
                             {
                               "name": "first",
+                              "visible": "never",
                               "schema": {
                                 "type": "packed_address",
                                 "length": 20
@@ -89,6 +78,7 @@
                                   "entries": [
                                     {
                                       "name": "fee",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_uint",
                                         "length": 3
@@ -96,6 +86,7 @@
                                     },
                                     {
                                       "name": "token",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_address",
                                         "length": 20
@@ -171,6 +162,7 @@
                           "entries": [
                             {
                               "name": "first",
+                              "visible": "never",
                               "schema": {
                                 "type": "packed_address",
                                 "length": 20
@@ -185,6 +177,7 @@
                                   "entries": [
                                     {
                                       "name": "fee",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_uint",
                                         "length": 3
@@ -192,6 +185,7 @@
                                     },
                                     {
                                       "name": "token",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_address",
                                         "length": 20
@@ -645,23 +639,11 @@
                     "intent": "Swap",
                     "fields": [
                       {
-                        "path": "~.actions",
-                        "visible": "never",
-                        "format": "customEncoding",
-                        "params": {
-                          "type": "sequence",
-                          "element": {
-                            "type": "packed_uint",
-                            "length": 1
-                          }
-                        }
-                      },
-                      {
                         "path": "~.params.[]",
                         "label": "Pool action",
                         "switch": {
                           "expression": {
-                            "path": "~.actions.[$index]"
+                            "path": "~.actions.[]"
                           },
                           "cases": {
                             "0x06": {
@@ -1423,23 +1405,11 @@
             }
           },
           {
-            "path": "#.commands",
-            "visible": "never",
-            "format": "customEncoding",
-            "params": {
-              "type": "sequence",
-              "element": {
-                "type": "packed_uint",
-                "length": 1
-              }
-            }
-          },
-          {
             "path": "#.inputs.[]",
             "label": "Step",
             "switch": {
               "expression": {
-                "path": "#.commands.[$index]",
+                "path": "#.commands.[]",
                 "mask": "0x7f"
               },
               "cases": {
@@ -1455,6 +1425,7 @@
                           "entries": [
                             {
                               "name": "first",
+                              "visible": "never",
                               "schema": {
                                 "type": "packed_address",
                                 "length": 20
@@ -1469,6 +1440,7 @@
                                   "entries": [
                                     {
                                       "name": "fee",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_uint",
                                         "length": 3
@@ -1476,6 +1448,7 @@
                                     },
                                     {
                                       "name": "token",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_address",
                                         "length": 20
@@ -1551,6 +1524,7 @@
                           "entries": [
                             {
                               "name": "first",
+                              "visible": "never",
                               "schema": {
                                 "type": "packed_address",
                                 "length": 20
@@ -1565,6 +1539,7 @@
                                   "entries": [
                                     {
                                       "name": "fee",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_uint",
                                         "length": 3
@@ -1572,6 +1547,7 @@
                                     },
                                     {
                                       "name": "token",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_address",
                                         "length": 20
@@ -2025,23 +2001,11 @@
                     "intent": "Swap",
                     "fields": [
                       {
-                        "path": "~.actions",
-                        "visible": "never",
-                        "format": "customEncoding",
-                        "params": {
-                          "type": "sequence",
-                          "element": {
-                            "type": "packed_uint",
-                            "length": 1
-                          }
-                        }
-                      },
-                      {
                         "path": "~.params.[]",
                         "label": "Pool action",
                         "switch": {
                           "expression": {
-                            "path": "~.actions.[$index]"
+                            "path": "~.actions.[]"
                           },
                           "cases": {
                             "0x06": {
@@ -2795,23 +2759,11 @@
             }
           },
           {
-            "path": "#.commands",
-            "visible": "never",
-            "format": "customEncoding",
-            "params": {
-              "type": "sequence",
-              "element": {
-                "type": "packed_uint",
-                "length": 1
-              }
-            }
-          },
-          {
             "path": "#.inputs.[]",
             "label": "Step",
             "switch": {
               "expression": {
-                "path": "#.commands.[$index]",
+                "path": "#.commands.[]",
                 "mask": "0x7f"
               },
               "cases": {
@@ -2827,6 +2779,7 @@
                           "entries": [
                             {
                               "name": "first",
+                              "visible": "never",
                               "schema": {
                                 "type": "packed_address",
                                 "length": 20
@@ -2841,6 +2794,7 @@
                                   "entries": [
                                     {
                                       "name": "fee",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_uint",
                                         "length": 3
@@ -2848,6 +2802,7 @@
                                     },
                                     {
                                       "name": "token",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_address",
                                         "length": 20
@@ -2923,6 +2878,7 @@
                           "entries": [
                             {
                               "name": "first",
+                              "visible": "never",
                               "schema": {
                                 "type": "packed_address",
                                 "length": 20
@@ -2937,6 +2893,7 @@
                                   "entries": [
                                     {
                                       "name": "fee",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_uint",
                                         "length": 3
@@ -2944,6 +2901,7 @@
                                     },
                                     {
                                       "name": "token",
+                                      "visible": "never",
                                       "schema": {
                                         "type": "packed_address",
                                         "length": 20
@@ -3397,23 +3355,11 @@
                     "intent": "Swap",
                     "fields": [
                       {
-                        "path": "~.actions",
-                        "visible": "never",
-                        "format": "customEncoding",
-                        "params": {
-                          "type": "sequence",
-                          "element": {
-                            "type": "packed_uint",
-                            "length": 1
-                          }
-                        }
-                      },
-                      {
                         "path": "~.params.[]",
                         "label": "Pool action",
                         "switch": {
                           "expression": {
-                            "path": "~.actions.[$index]"
+                            "path": "~.actions.[]"
                           },
                           "cases": {
                             "0x06": {

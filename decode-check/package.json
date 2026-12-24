@@ -1,0 +1,12 @@
+{
+  "name": "decode-check",
+  "private": true,
+  "description": "Compares the ABI decoder of the reader with the one Solidity 0.9.0 compiles",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@ethereumjs/evm": "10.2.0",
+    "ethers": "6.13.4",
+    "solc": "0.9.0"
+  }
+}

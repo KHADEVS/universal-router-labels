@@ -1,21 +1,49 @@
 // A small reader for the part of ERC-7730 2.2.0 (ethereum/ERCs#1925, a draft) that these descriptors use. It
 // refuses (throws) instead of guessing.
-import { AbiCoder, FunctionFragment, ParamType, getAddress, id } from 'ethers';
-const coder = AbiCoder.defaultAbiCoder();
+import { FunctionFragment, ParamType, getAddress, id } from 'ethers';
 
 export class Refused extends Error {}
 const refuse = (why) => { throw new Refused(why); };
 
-const decodeTuple = (params, hex) => {
-  let values;
-  try { values = coder.decode(params, hex); } catch { refuse('input does not decode as ' + params.map((p) => p.format('sighash')).join(',')); }
-  return Object.fromEntries(params.map((p, i) => [p.name, named(p, values[i])]));
-};
-// ethers results -> plain objects keyed by the names of the descriptor
-function named(p, v) {
-  if (p.baseType === 'array') return [...v].map((x) => named(p.arrayChildren, x));
-  if (p.baseType === 'tuple') return Object.fromEntries(p.components.map((c, i) => [c.name, named(c, v[i])]));
-  return v;
+// --- ABI data ---------------------------------------------------------------------------------------------------
+// Read as `abi.decode` does in Solidity 0.9.0, which the draft asks for: what it reverts on is refused. That is a
+// value wider than its type, a boolean that is neither 0 nor 1, an offset or a length that leaves the data. Bytes the
+// type does not describe are ignored. ethers masks the first and accepts the second, so it only reads the signatures.
+const isDynamic = (p) => (p.baseType === 'array' ? p.arrayLength === -1 || isDynamic(p.arrayChildren)
+  : p.baseType === 'tuple' ? p.components.some(isDynamic) : p.type === 'bytes' || p.type === 'string');
+const headSize = (p) => (isDynamic(p) ? 32 : p.baseType === 'array' ? p.arrayLength * headSize(p.arrayChildren)
+  : p.baseType === 'tuple' ? p.components.reduce((n, c) => n + headSize(c), 0) : 32);
+function decodeTuple(params, hex) {
+  const data = Buffer.from(hex.slice(2), 'hex');
+  const fail = (why) => refuse(`input does not decode as ${params.map((p) => p.format('sighash')).join(',')}: ${why}`);
+  const word = (at) => BigInt('0x' + data.toString('hex', at, at + 32));
+  // an offset or a length: more than there are bytes of data is always too much
+  const count = (at) => { if (at + 32 > data.length) fail('no room for a length'); const n = word(at); if (n > BigInt(data.length)) fail('an offset or a length leaves the data'); return Number(n); };
+  // The head of `types` is at `at`: a static value is there, a dynamic one where its offset from `at` says.
+  const members = (types, at) => {
+    if (at + types.reduce((n, p) => n + headSize(p), 0) > data.length) fail('not enough bytes');
+    let head = at;
+    return types.map((p) => { const v = value(p, isDynamic(p) ? at + count(head) : head); head += headSize(p); return v; });
+  };
+  const value = (p, at) => {
+    if (p.baseType === 'tuple') { const v = members(p.components, at); return Object.fromEntries(p.components.map((c, i) => [c.name, v[i]])); }
+    if (p.baseType === 'array') return p.arrayLength === -1 ? members(Array(count(at)).fill(p.arrayChildren), at + 32) : members(Array(p.arrayLength).fill(p.arrayChildren), at);
+    if (p.type === 'bytes' || p.type === 'string') {
+      const n = count(at);
+      if (at + 32 + n > data.length) fail('not enough bytes');
+      return p.type === 'bytes' ? '0x' + data.toString('hex', at + 32, at + 32 + n) : data.toString('utf8', at + 32, at + 32 + n);
+    }
+    const w = word(at), bits = Number(p.type.match(/\d+$/)?.[0]);
+    const narrow = (n) => (w >> BigInt(n) ? fail(`${p.type} with higher bits set`) : w);
+    if (p.type === 'address') return getAddress('0x' + narrow(160).toString(16).padStart(40, '0'));
+    if (p.type === 'bool') return w > 1n ? fail('a bool that is neither 0 nor 1') : w === 1n;
+    if (p.type.startsWith('uint')) return narrow(bits);
+    if (p.type.startsWith('int')) { const v = BigInt.asIntN(256, w); return v === BigInt.asIntN(bits, w) ? v : fail(`${p.type} out of range`); }
+    if (p.type.startsWith('bytes')) return w & ((1n << BigInt(256 - 8 * bits)) - 1n) ? fail(`${p.type} with lower bits set`) : '0x' + data.toString('hex', at, at + bits);
+    return fail('type ' + p.type);
+  };
+  const values = members(params, 0);
+  return Object.fromEntries(params.map((p, i) => [p.name, values[i]]));
 }
 
 // --- custom encoding -------------------------------------------------------------------------------------------
@@ -47,12 +75,17 @@ function customEncoding(params, hexValue) {
 }
 
 // --- paths ------------------------------------------------------------------------------------------------------
-// #. = function arguments, ~. = payload of the current case, @. = transaction. `.[$index]` is the position in the
-// iteration that the current field belongs to. `.[a:b]` is a slice: of the bytes of a byte string, or of a list.
+// #. = function arguments, ~. = payload of the current case, @. = transaction. `.[]` and `.[i]` select elements of a
+// list, or bytes of a byte string, each read as an unsigned integer. `.[a:b]` is a slice, still a byte string there.
 const SLICE = /^(-?\d*):(-?\d*)$/;
 const isSlice = (path) => SLICE.test(path.match(/\.\[([^\]]*)\]$/)?.[1] ?? '');
+const isBytes = (v) => typeof v === 'string' && /^0x([0-9a-f]{2})*$/i.test(v);
+function elements(v, path) {
+  if (isBytes(v)) return [...Buffer.from(v.slice(2), 'hex')].map(BigInt);
+  return Array.isArray(v) ? v : refuse(path + ' selects in a value that is neither bytes nor a list');
+}
 function slice(v, a, b) {
-  if (typeof v === 'string' && /^0x([0-9a-f]{2})*$/i.test(v)) return '0x' + Buffer.from(v.slice(2), 'hex').subarray(a, b).toString('hex');
+  if (isBytes(v)) return '0x' + Buffer.from(v.slice(2), 'hex').subarray(a, b).toString('hex');
   if (Array.isArray(v)) return v.slice(a, b);
   refuse('slice of a value that is neither bytes nor a list');
 }
@@ -67,11 +100,20 @@ function resolve(path, scope) {
   for (const part of rest.split('.')) {
     const m = part.match(/^\[(.*)\]$/);
     if (!m) vals = vals.map((v) => (v && typeof v === 'object' && part in v ? v[part] : refuse('path ' + path)));
-    else if (m[1] === '') vals = vals.flatMap((v) => v);
+    else if (m[1] === '') vals = vals.flatMap((v) => elements(v, path));
     else if (SLICE.test(m[1])) { const [a, b] = m[1].split(':').map((x) => (x === '' ? undefined : Number(x))); vals = vals.map((v) => slice(v, a, b)); }
-    else { if (m[1] !== '$index' && !/^-?\d+$/.test(m[1])) refuse('path ' + path); const i = m[1] === '$index' ? scope.index : Number(m[1]); vals = vals.map((v) => { const x = v.at(i); if (x === undefined) refuse('index out of range in ' + path); return x; }); }
+    else { if (!/^-?\d+$/.test(m[1])) refuse('path ' + path); vals = vals.map((v) => elements(v, path).at(Number(m[1])) ?? refuse('index out of range in ' + path)); }
   }
   return rest.includes('[]') ? vals : vals[0];
+}
+// In `params`, `switch` and `interaction`, `.[]` is the element at the position being shown, in a list that has to be
+// as long as the one shown. `scope.step` is that position, in the innermost iteration.
+function read(path, scope) {
+  const v = resolve(path, scope);
+  if (!path.includes('.[]')) return v;
+  if (!scope.step) refuse(path + ' outside an iteration');
+  if (v.length !== scope.step.of) refuse(`${path} has ${v.length} elements, ${scope.step.of} expected`);
+  return v[scope.step.at];
 }
 
 // --- formats ----------------------------------------------------------------------------------------------------
@@ -84,11 +126,9 @@ function format(f, value, scope, env) {
   const p = f.params ?? {};
   switch (f.format ?? 'raw') {
     case 'tokenAmount': {
-      let token = p.token ?? resolve(p.tokenPath, scope);
-      if (Array.isArray(token)) token = token[scope.each]; // tokenPath and path iterate the same array
-      token = token.toLowerCase();
+      const token = (p.token ?? read(p.tokenPath, scope)).toLowerCase();
       // a token on another chain is looked up there
-      const chain = p.chainId ?? (p.chainIdPath ? resolve(p.chainIdPath, scope) : undefined);
+      const chain = p.chainId ?? (p.chainIdPath ? read(p.chainIdPath, scope) : undefined);
       const meta = token === p.nativeCurrencyAddress?.toLowerCase() ? env.native : env.token(token, chain === undefined ? undefined : Number(chain));
       const symbol = meta?.symbol ?? `(unknown token ${token})`;
       if (p.threshold && value >= BigInt(p.threshold)) return `${p.message} ${symbol}`;
@@ -129,16 +169,18 @@ function key(value) {
 }
 function show(fields, scope, env, out) {
   for (const f of fields) {
+    // allowed by the draft, not needed by these descriptors, so not read here
+    if ((f.switch || f.interaction || f.format === 'customEncoding') && f.visible !== undefined) refuse('visible on a field of this kind');
     if (f.format === 'customEncoding') continue; // decoded before the fields, see prepare()
     if (f.switch) { showSwitch(f, scope, env, out); continue; }
-    if (f.interaction) { interaction(f.interaction, scope, env, out); continue; }
+    if (f.interaction) { interaction(f, scope, env, out); continue; }
     if (f.visible === 'never') continue;
     const value = resolve(f.path, scope);
-    (Array.isArray(value) ? value : [value]).forEach((v, each) => {
+    (Array.isArray(value) ? value : [value]).forEach((v, at) => {
       if (f.visible?.ifNotIn?.some((x) => same(x, v))) return;
       // hidden, and the call is refused when the value is any other
       if (f.visible?.mustMatch) { if (!f.visible.mustMatch.some((x) => same(x, v))) refuse(`${f.label} is not ${f.visible.mustMatch.join(' or ')}`); return; }
-      out.push({ label: f.label, value: format(f, v, { ...scope, each }, env) });
+      out.push({ label: f.label, value: format(f, v, Array.isArray(value) ? { ...scope, step: { at, of: value.length } } : scope, env) });
     });
   }
 }
@@ -151,10 +193,10 @@ function prepare(fields, root) {
 }
 // An integer, an address or a boolean matches the key of the same value, at any width. A byte string, here a slice,
 // matches only the key with exactly the same bytes.
+const tagPath = (sw) => (typeof sw.expression === 'string' ? sw.expression : sw.expression.path) ?? refuse('switch expression without a path');
 function pick(sw, scope) {
-  const path = typeof sw.expression === 'string' ? sw.expression : sw.expression.path;
-  if (path === undefined) refuse('switch expression without a path');
-  let v = resolve(path, scope), k;
+  const path = tagPath(sw);
+  let v = read(path, scope), k;
   const keys = Object.keys(sw.cases).filter((x) => x !== '$default');
   if (isSlice(path)) {
     if (sw.expression.mask) refuse('mask on a byte string');
@@ -170,8 +212,7 @@ function pick(sw, scope) {
 }
 // What a case does with its payload: decode it as a tuple and show the case's fields, show it with a format, or
 // show it with the descriptor of the contract it calls. A tuple case without an intent adds its fields where the
-// switch is. Paths in the params of a format case resolve where the switch is: such a case decodes nothing (the
-// draft says they resolve "as in the case's own fields", see README).
+// switch is. Paths in the params of a format case resolve where the switch is: such a case decodes nothing.
 function showCase(c, payload, f, scope, env, out) {
   if (c.format === 'calldata') { out.push({ ...embedded(c.params, payload, scope, env), group: f.label }); return; }
   if (c.format) { out.push({ label: f.label, value: format({ ...f, ...c }, payload, scope, env) }); return; }
@@ -186,16 +227,20 @@ function showCase(c, payload, f, scope, env, out) {
 function showSwitch(f, scope, env, out) {
   const value = resolve(f.path, scope);
   if (!f.path.endsWith('.[]')) { showCase(pick(f.switch, scope), value, f, scope, env, out); return; }
-  const tags = resolve(f.switch.expression.path.replace('.[$index]', ''), scope);
-  if (tags.length !== value.length) refuse('as many tags as inputs expected'); // the router reverts (LengthMismatch)
-  value.forEach((payload, index) => { const inner = { ...scope, index }; showCase(pick(f.switch, inner), payload, f, inner, env, out); });
+  const inner = (at) => ({ ...scope, step: { at, of: value.length } });
+  if (!value.length) read(tagPath(f.switch), inner(0)); // nothing to show, and still as many tags as inputs
+  value.forEach((payload, at) => showCase(pick(f.switch, inner(at)), payload, f, inner(at), env, out));
 }
 
 const MAX_DEPTH = 4;
+// A nested call is a CALL unless its field says otherwise, and these descriptors hold no delegatecall.
+const onlyCall = (x) => { if ((x.operation ?? 'CALL') !== 'CALL') refuse('a call that is, or can be, a delegatecall'); };
+const describesCall = (spec) => { if (spec.callTypes && !spec.callTypes.includes('CALL')) refuse('a function described for a delegatecall only'); };
 // ERC-7730's `calldata`: bytes that are a whole call to another contract. It is shown with the descriptor of that
 // contract, which the wallet has to hold; without one the call is refused, not shown as a hash.
 function embedded(params, payload, scope, env) {
-  let callee = params.callee ?? resolve(params.calleePath, scope);
+  onlyCall(params);
+  let callee = params.callee ?? read(params.calleePath, scope);
   if (typeof callee === 'string' && callee.startsWith('$.')) callee = resolve(callee, scope);
   callee = String(callee).toLowerCase();
   const descriptor = env.descriptor?.(callee);
@@ -208,21 +253,25 @@ function embedded(params, payload, scope, env) {
 
 // A call the contract builds itself. Only calls to the contract being described are followed: the format is
 // looked up in the same descriptor, and the arguments are the decoded values, not bytes.
-function interaction(i, scope, env, out) {
-  const to = i.callee ?? resolve(i.calleePath, scope);
+function interaction(f, scope, env, out) {
+  const i = f.interaction;
+  if (f.path?.includes('.[]')) refuse('one interaction for each element'); // not needed here either
+  onlyCall(i);
+  const to = i.callee ?? read(i.calleePath, scope);
   if (String(to).toLowerCase() !== scope.tx.to.toLowerCase()) refuse('interaction with another contract');
   if ((scope.depth ?? 0) >= MAX_DEPTH) refuse('interactions nested too deep');
   const wanted = FunctionFragment.from('function ' + i.signature).format('sighash');
   const found = Object.entries(scope.descriptor.display.formats).find(([s]) => FunctionFragment.from('function ' + s).format('sighash') === wanted);
   if (!found) refuse('no format for ' + i.signature);
+  describesCall(found[1]);
   const fn = FunctionFragment.from('function ' + found[0]);
   // deep copy: prepare() replaces raw bytes by their decoded form
-  const args = structuredClone(Object.fromEntries(fn.inputs.map((p, k) => [p.name, resolve(i.args[k].path, scope)])));
+  const args = structuredClone(Object.fromEntries(fn.inputs.map((p, k) => [p.name, read(i.args[k].path, scope)])));
   // What the called format reads as @.value and @.from is what the interaction names. Without them the call
   // carries no value, and its sender is the contract that makes it.
-  const value = i.amountPath ? BigInt(resolve(i.amountPath, scope)) : BigInt(i.amount ?? 0);
-  const from = i.spenderPath ? resolve(i.spenderPath, scope) : i.spender ?? scope.tx.to;
-  const inner = { ...scope, tx: { ...scope.tx, value, from }, args, local: undefined, index: undefined, depth: (scope.depth ?? 0) + 1 };
+  const value = i.amountPath ? BigInt(read(i.amountPath, scope)) : BigInt(i.amount ?? 0);
+  const from = i.spenderPath ? read(i.spenderPath, scope) : i.spender ?? scope.tx.to;
+  const inner = { ...scope, tx: { ...scope.tx, value, from }, args, local: undefined, step: undefined, depth: (scope.depth ?? 0) + 1 };
   prepare(found[1].fields, inner.args);
   show(found[1].fields, inner, env, out);
 }
@@ -234,6 +283,7 @@ export function render(descriptor, tx, env, outer = {}) {
   for (const [signature, spec] of Object.entries(descriptor.display.formats)) {
     const fn = FunctionFragment.from('function ' + signature);
     if (id(fn.format('sighash')).slice(0, 10) !== tx.input.slice(0, 10)) continue;
+    describesCall(spec);
     const scope = { descriptor, names, depth: outer.depth, tx: { ...tx, value: BigInt(tx.value) }, args: decodeTuple([...fn.inputs], '0x' + tx.input.slice(10)) };
     prepare(spec.fields, scope.args);
     const out = []; show(spec.fields, scope, env, out);

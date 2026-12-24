@@ -35,23 +35,11 @@
                   "(bytes actions,bytes[] params)": {
                     "fields": [
                       {
-                        "path": "~.actions",
-                        "visible": "never",
-                        "format": "customEncoding",
-                        "params": {
-                          "type": "sequence",
-                          "element": {
-                            "type": "packed_uint",
-                            "length": 1
-                          }
-                        }
-                      },
-                      {
                         "path": "~.params.[]",
                         "label": "Step",
                         "switch": {
                           "expression": {
-                            "path": "~.actions.[$index]"
+                            "path": "~.actions.[]"
                           },
                           "cases": {
                             "0x00": {
