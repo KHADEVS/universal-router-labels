@@ -9,7 +9,7 @@ This is a proposal, not a registry entry: the draft is not merged, and no wallet
 | Router generations described | 4: the first one, 1.2, 2.0, and 2.1 with 2.2 |
 | Mainnet calls that render | 1,994 of 1,994 sampled |
 | Calls on six other chains | 1,831 of 1,831 sampled |
-| Cases published as data | 139; a wallet must refuse 42 of them |
+| Cases published as data | 144; a wallet must refuse 42 of them |
 | Already in front of the registry | a fix for its UniswapX descriptors, [pull request 3293](https://github.com/ethereum/clear-signing-erc7730-registry/pull/3293) |
 | Wallets that read these files | none yet: 2.2.0 is a draft |
 
@@ -94,7 +94,7 @@ The v4 position manager's `unlockData` is bytes that hold an ABI-encoded tuple, 
 - 63 tests with transactions built to mislead: an address appended to a packed path, output sent elsewhere, a 99% fee after the swap, a permit inside the plan, a hook, more commands than inputs, unknown commands, a recipient hidden in a sub-plan, `0x…01` inside a sub-plan, a bridge deposit whose recipient is `0x…01`, a v3 position permit for someone other than the router, a v4 position whose owner is `0x…01`, a position call encoded more loosely than the position manager accepts, a command byte that means a swap on one router and a sub-plan on the next, a sweep minimum with bits above the 160 the router checks, a recipient with other bits set, an offset that leaves the input, a debt left to the signer, a "router balance" that the signer pays, a minimum in a step that may fail.
 - The tests that say "simulated on Mainnet" were run with `eth_simulateV1` on the published cases themselves, with a later deadline: nothing is signed or sent, and the balances exist in the simulation only.
 - `registry-tests/` holds 24 of the real transactions in the test format of the ERC-7730 registry (raw transaction, token data, expected display), valid against its schema, for the day a runner supports 2.2.0.
-- `cases/` holds the calls built to mislead as data: 115 cases, 42 of which must be refused, each with the call and what a careful wallet shows. With the 24 real transactions that is 139 cases a reader in any language can run ([format](cases/README.md)).
+- `cases/` holds the calls built to mislead as data: 115 cases, 42 of which must be refused, each with the call and what a careful wallet shows. With the 24 real transactions and five small ones for people who test wallets, that is 144 cases a reader in any language can run ([format](cases/README.md)).
 
 ## What we learned
 

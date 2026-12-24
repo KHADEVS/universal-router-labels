@@ -5,9 +5,16 @@ Calls to the Universal Router with what a careful wallet shows for each, or the 
 | File | Cases | What they are |
 |---|---|---|
 | `built-to-mislead.json` | 115 | Calls built by hand to mislead: output sent elsewhere, a fee taken after the swap, an address appended to a path, a bridge recipient that looks like a flag, a position permit for a stranger, a new position owned by the router, a position call encoded more loosely than the position manager accepts, a command read differently by an older router, a sweep minimum with bits above the 160 the router checks, inputs on which `abi.decode` reverts, a debt left to the signer, an amount of 2^255 that the signer pays, a minimum in a step that may fail. 42 of them must be refused. |
+| `for-wallets.json` | 5 | Small transactions to open in a wallet, see below. |
 | `../registry-tests/*.tests.json` | 24 | Real Mainnet transactions, in the test format of the ERC-7730 registry. |
 
-## Format of `built-to-mislead.json`
+## For people who test wallets
+
+`for-wallets.json` holds five transactions to put in front of a wallet and look at what it shows. Two are ordinary swaps. The other three look like one, but send the output to another address, take a 99% fee after the swap, or put the minimum in a step that is allowed to fail.
+
+Each one sends 0.00001 ETH to the 2.0 router on Mainnet, needs no token approval and is valid until 2100. None names the sender, so any account can open them: send `to`, `value` and `input`, and ignore `from`. `does` says what happens, and `display` what a careful wallet shows. What happens was simulated on Mainnet on 24 December, with `node wallet-cases.mjs --simulate`.
+
+## Format of the files
 
 ```
 {
@@ -21,7 +28,7 @@ Calls to the Universal Router with what a careful wallet shows for each, or the 
     "descriptorsOfCalledContracts": { "<address>": "<file>" },   // for the calls the router forwards
     "routers": { "1.0": "<address>", "1.2": "<address>", "2.0": "<address>", "2.1": "<address>" }
   },
-  "cases": [
+  "cases": [                             // "does", in for-wallets.json only, says what the call does
     { "name": "…", "router": "2.0", "tx": { "from", "to", "value", "input" }, "display": ["Label: value", …] },
     { "name": "…", "router": "2.1", "tx": { … }, "refused": true }
   ]
@@ -44,5 +51,6 @@ A reader that names things differently (an address book, another date format) sh
 
 ```
 node --test test.mjs   # rewrites built-to-mislead.json from the tests
-node cases.mjs         # replays every file with reader.mjs
+node wallet-cases.mjs  # rewrites for-wallets.json
+node cases.mjs         # replays both files with reader.mjs
 ```
