@@ -1,6 +1,6 @@
 # Labels for the Uniswap Universal Router
 
-What a wallet should show when someone signs a Universal Router call, written as ERC-7730 2.2.0 descriptors and checked against real Mainnet transactions. 2.2.0 is the draft of [ethereum/ERCs#1925](https://github.com/ethereum/ERCs/pull/1925), read at commit `3eda415` of 2026-12-24: it brings custom encoding layouts into ERC-7730 itself. The descriptors were first written for the separate draft that preceded it (commit `886bdb5` of 2026-12-06), and have followed the text since, with no change to any label.
+What a wallet should show when someone signs a Universal Router call, written as ERC-7730 2.2.0 descriptors and checked against real Mainnet transactions. 2.2.0 is the draft of [ethereum/ERCs#1925](https://github.com/ethereum/ERCs/pull/1925), read at commit `3eda415` of 2026-12-24: it brings custom encoding layouts into ERC-7730 itself. The descriptors were first written for the separate draft that preceded it (commit `886bdb5` of 2026-12-06), and have followed the text since. The labels themselves changed once, on 24 December, where they could mislead: points 4, 11 and 12 below.
 
 This is a proposal, not a registry entry: the draft is not merged, and no wallet supports it yet.
 
@@ -9,7 +9,7 @@ This is a proposal, not a registry entry: the draft is not merged, and no wallet
 | Router generations described | 4: the first one, 1.2, 2.0, and 2.1 with 2.2 |
 | Mainnet calls that render | 1,994 of 1,994 sampled |
 | Calls on six other chains | 1,831 of 1,831 sampled |
-| Cases published as data | 114; a wallet must refuse 42 of them |
+| Cases published as data | 139; a wallet must refuse 42 of them |
 | Already in front of the registry | a fix for its UniswapX descriptors, [pull request 3293](https://github.com/ethereum/clear-signing-erc7730-registry/pull/3293) |
 | Wallets that read these files | none yet: 2.2.0 is a draft |
 
@@ -85,13 +85,15 @@ The v4 position manager's `unlockData` is bytes that hold an ABI-encoded tuple, 
 
 - The five descriptors are valid against the draft's 2.2.0 schema (`erc7730-v2.2.0.schema.json`), with its examples as a control: 11 of 12 are valid, and the twelfth, `example-include.json`, only adds to the file it includes, so it is skipped. The schema cannot check everything the text asks: our files of 12 December are still valid for it, and the text of 24 December refuses them. `rules.mjs` checks four of those rules, on our files and on the draft's examples.
 - **The ports changed no label.** Every call of both samples (3,825) renders exactly as before each of them. The first one, to the draft of 12 December, was also checked on 390 recent direct `modifyLiquidities` calls to the v4 position manager on Mainnet, Optimism and Unichain, taken from Blockscout for that check and not kept here; three descriptors broken on purpose give 391, 281 and 281 differences on the same calls. After the second, to the draft of 24 December, 77 of the 80 earlier cases read the same and the other three are refused: a sweep minimum with bits above 160, on which `abi.decode` reverts.
+- **The correction of 24 December, counted.** Of the 3,825 sampled calls, 2,704 read as they did. In the other 1,121, every line that changed is one of these: 1,101 `TAKE` and 365 `SETTLE` of amount 0 that were not shown and now are, 122 swaps of amount 0 and 13 maximums without a limit now said in words, 33 flagged permits, and one token row that the amount made useless. The counts are those of a separate decoding of the calldata with ethers.
 - **Inputs are read as `abi.decode` reads them in Solidity 0.9.0**, which the draft now asks for: an address with other bits set, a boolean that is neither 0 nor 1, an offset or a length that leaves the data are refused. No sampled call holds one. The decoder of the reader was compared with the compiler's in a local EVM ([`decode-check/`](decode-check)), on the 15,824 distinct inputs of the sampled calls, those of the cases, and 67,200 damaged copies: 28 types, no difference.
 - **The types are those the contracts read.** A script, not kept here, compared every argument of every command and v4 action with the variable that receives it in the source of routers 1.0, 1.2, 2.0, 2.1.1, 2.1.2 and 2.2, and of the v4 periphery each one is built with.
 - The 1,994 transactions render. The survey was decoded a second time with ethers.
 - **Labels against receipts.** For the 681 transactions with a limit, 619 succeeded. In plans with a single swap, the token labelled as sent left the signer (259 of 259, never more than labelled) and the token labelled as received reached them (389 of 389, never less than labelled). ERC-20 legs only: native amounts are not in the logs. Three descriptors broken on purpose give 423, 56 and 9 differences.
-- 54 tests with transactions built to mislead: an address appended to a packed path, output sent elsewhere, a 99% fee after the swap, a permit inside the plan, a hook, more commands than inputs, unknown commands, a recipient hidden in a sub-plan, `0x…01` inside a sub-plan, a bridge deposit whose recipient is `0x…01`, a v3 position permit for someone other than the router, a v4 position whose owner is `0x…01`, a position call encoded more loosely than the position manager accepts, a command byte that means a swap on one router and a sub-plan on the next, a sweep minimum with bits above the 160 the router checks, a recipient with other bits set, an offset that leaves the input.
+- 63 tests with transactions built to mislead: an address appended to a packed path, output sent elsewhere, a 99% fee after the swap, a permit inside the plan, a hook, more commands than inputs, unknown commands, a recipient hidden in a sub-plan, `0x…01` inside a sub-plan, a bridge deposit whose recipient is `0x…01`, a v3 position permit for someone other than the router, a v4 position whose owner is `0x…01`, a position call encoded more loosely than the position manager accepts, a command byte that means a swap on one router and a sub-plan on the next, a sweep minimum with bits above the 160 the router checks, a recipient with other bits set, an offset that leaves the input, a debt left to the signer, a "router balance" that the signer pays, a minimum in a step that may fail.
+- The tests that say "simulated on Mainnet" were run with `eth_simulateV1` on the published cases themselves, with a later deadline: nothing is signed or sent, and the balances exist in the simulation only.
 - `registry-tests/` holds 24 of the real transactions in the test format of the ERC-7730 registry (raw transaction, token data, expected display), valid against its schema, for the day a runner supports 2.2.0.
-- `cases/` holds the calls built to mislead as data: 90 cases, 42 of which must be refused, each with the call and what a careful wallet shows. With the 24 real transactions that is 114 cases a reader in any language can run ([format](cases/README.md)).
+- `cases/` holds the calls built to mislead as data: 115 cases, 42 of which must be refused, each with the call and what a careful wallet shows. With the 24 real transactions that is 139 cases a reader in any language can run ([format](cases/README.md)).
 
 ## What we learned
 
@@ -101,7 +103,14 @@ The v4 position manager's `unlockData` is bytes that hold an ABI-encoded tuple, 
 
 **3. "Minimum to Receive" is wrong on a swap that pays the router first.** A fee can be taken afterwards ([example](https://etherscan.io/tx/0xa1b169fea59f5385f271d64b04fcc2c7685effc2751cdf0c96c5d977a6db3cdd): swap minimum 247.36 USDT, the signer received 244.63). Here the swap says "Minimum Output", and "Minimum to Receive" is kept for steps that pay the user.
 
-**4. Zero often means "everything".** 749 of 754 `TAKE` have amount 0 (all that is owed). Shown as is, that is "0 USDT". We hide it, for want of a special value ([wishlist item 7](https://github.com/ethereum/clear-signing-erc7730-registry/issues/3181)).
+**4. Zero often means "everything", and that has to be said.** In v4 an amount of 0 is all that is open: what the pool manager owes the router in a `TAKE` or as the input of a swap, what the router owes it in a `SETTLE`. On Mainnet that is 749 of 754 `TAKE`, 43 of 161 `SETTLE` and 75 swaps. Our first labels hid it in `TAKE` and `SETTLE`, for want of a special value ([wishlist item 7](https://github.com/ethereum/clear-signing-erc7730-registry/issues/3181)), and showed "0 USDC" on a swap. Hiding it was a mistake: with a `TAKE` of 1,000 USDC to a stranger, then a `SETTLE` of 0, the signer pays the 1,000 USDC (simulated), and no line said so. The draft can say it without a special value. A `switch` on the amount has a case for 0, whose `tokenAmount` has a threshold of 0: always reached, it shows its message, then the token. No amount is hidden any more. The call of point 3 now reads:
+
+```
+   [Swap]
+      [Pay]      Pay Pool: Entire router balance USDC · Paid by you: false
+      [Swap]     Send: All from earlier steps in USDC · Minimum Output: 247.359992 USDT
+      [Receive]  Take from Pool: All available USDT · Recipient: Uniswap router
+```
 
 **5. Recipient `0x…02` is the router itself**, in 121 transactions. `senderAddress` covers `0x…01`, nothing covers "this contract". The reader here prints "Uniswap router" by hand.
 
@@ -111,9 +120,13 @@ The v4 position manager's `unlockData` is bytes that hold an ABI-encoded tuple, 
 
 **8. A call the router forwards needs a file per chain, and a careful reader.** Commands `0x11`, `0x12` and `0x14` carry a whole call to a position manager, which ERC-7730's `calldata` format covers. Its `callee` is a constant, and the position managers differ from chain to chain, so the descriptors are built per chain (`build(version, chainId)` in `gen.mjs`; the two files here are Mainnet's). Inside that call the sender is the router: a reader that prints the signer as "you" has to keep that meaning when it goes one call down. The router checks that `0x11` is a permit, not who the permit is for, so the operator is what to read there. And in the v4 position manager `0x…01` is the caller: through the router, a position whose owner is `0x…01` belongs to the router, not to the signer.
 
-**9. A token named without an amount cannot be the native currency.** `tokenAmount` has `nativeCurrencyAddress`; `tokenTicker` and `addressName` do not. In the position manager, `SETTLE_PAIR`, `TAKE_PAIR`, `CLOSE_CURRENCY` and `SWEEP` name a currency and no amount, so ETH is shown there as the zero address.
+**9. A token named without an amount cannot be the native currency.** `tokenAmount` has `nativeCurrencyAddress`; `tokenTicker` and `addressName` do not. In the position manager, `SETTLE_PAIR`, `TAKE_PAIR`, `CLOSE_CURRENCY` and `SWEEP` name a currency and carry no amount, so ETH is shown there as the zero address.
 
 **10. From the 1.2 router on, `SWEEP` checks only 160 bits of its minimum.** The tags up to v1.2.2 decode the command with `abi.decode` as `(address, address, uint256)`. From v1.4.0 to 2.2.0 the minimum is read in assembly into a `uint160`, under a comment that still says `uint256`, and only its low 160 bits are checked. Simulated on Mainnet (`eth_call`, nothing signed) with a minimum of 2^160: the 1.0 router reverts; the 1.2 router, the 2.0 router and both 2.1 routers accept it as a minimum of 0. The 1.2 router behaves like the later code, not like the tag v1.2.2. Declared `uint256`, a minimum with high bits set showed a floor of 5.8 × 10^70 USDC where the router checked for 0.000001 USDC. The descriptors from 1.2 on declare `uint160`, on which `abi.decode` reverts when higher bits are set, so such a call is refused. None of the 638 sampled calls with a sweep has one. Since 24 December the draft has a rule for this: "A descriptor MUST NOT use a tuple case if the contract reads different values than `abi.decode` from a payload that `abi.decode` accepts". Its own example still declares `uint256`, for the 2.0 router.
+
+**11. An amount of 2^255 is what the router holds, whoever pays.** When `payerIsUser` is true, the signer pays as much as the router holds, and anybody can raise that by sending it tokens. Simulated with 40,000 USDC or DAI in the router: the signer pays 40,000 and the router keeps its own, for a v3 swap on routers 1.0 to 2.1.2, for `SETTLE` on those that have v4, and in the v4 position manager. A single message, "Entire router balance", said the opposite. A `switch` on `payerIsUser` now keeps it for what the router pays, and says "Unlimited" when the signer does. All 160 uses in the sampled calls are paid by the router.
+
+**12. A step can be allowed to fail, and then what it promises is not promised.** The high bit of a command lets it fail while the rest of the call goes on. Simulated on routers 1.2 to 2.1.2: a swap sends 1,000 USDC worth of WETH to the router, then a sub-plan collects at least 1 WETH for the signer. With the flag on the sub-plan the collection fails, the call succeeds, and the WETH stays in the router, where anybody can take it. A flagged balance check protects nothing either. Each command described here was tried on an input that makes it fail. From 2.0 on, the flag works on Permit2 permits, the balance check, pool creation, position calls and sub-plans; on 1.2, on the balance check and sub-plans only; on 1.0, on none. The other commands, such as a swap or a sweep, cancel the call whatever the flag says. The steps are now a bundle, as in the draft's example, with "Allowed to Fail" before a step whose flag is set. The draft forbids a bundle inside a bundle. We read that as a rule about the fields of a descriptor, not about a call shown inside a step, since a sub-plan is one. Uniswap's SDK allows the flag on sub-plans only; 33 sampled calls have it, all on a permit.
 
 A packed v3 path decoded as `token | (fee | token)*` refuses the appended address of [registry#3136](https://github.com/ethereum/clear-signing-erc7730-registry/issues/3136).
 
@@ -130,7 +143,7 @@ node registry-tests.mjs survey/sample.json survey/limited.json <registry>/specs/
 cd decode-check && npm ci --ignore-scripts && node check.mjs   # the decoder against the compiler
 ```
 
-`gen.mjs` writes the descriptors, `labels.mjs` the table of labels, `reader.mjs` is the reader (about 290 lines, it refuses instead of guessing), `rules.mjs` checks what the schema cannot, `survey/` holds the sample and how it was taken.
+`gen.mjs` writes the descriptors, `labels.mjs` the table of labels, `reader.mjs` is the reader (about 310 lines, it refuses instead of guessing), `rules.mjs` checks what the schema cannot, `survey/` holds the sample and how it was taken.
 
 ## Not done
 

@@ -128,6 +128,10 @@
                     "intent": "Receive",
                     "fields": [
                       {
+                        "label": "Take from Pool",
+                        "value": "All available MOC"
+                      },
+                      {
                         "label": "Recipient",
                         "value": "0x3727f74D2050EC6a3B6a7E5F91d4445d55969e68"
                       }
@@ -257,7 +261,7 @@
                     "fields": [
                       {
                         "label": "Send",
-                        "value": "0 ETH"
+                        "value": "All from earlier steps in ETH"
                       },
                       {
                         "label": "Minimum Output",
@@ -270,7 +274,12 @@
                   "label": "Pool action",
                   "value": {
                     "intent": "Pay",
-                    "fields": []
+                    "fields": [
+                      {
+                        "label": "Pay Pool",
+                        "value": "Everything owed in USDT"
+                      }
+                    ]
                   }
                 },
                 {
@@ -278,6 +287,10 @@
                   "value": {
                     "intent": "Receive",
                     "fields": [
+                      {
+                        "label": "Take from Pool",
+                        "value": "All available 00"
+                      },
                       {
                         "label": "Recipient",
                         "value": "0xFB9Bf2DdE6dcdc44D3B89DDb477f8503A3B9D0bB"
@@ -342,6 +355,10 @@
                   "value": {
                     "intent": "Receive",
                     "fields": [
+                      {
+                        "label": "Take from Pool",
+                        "value": "All available ETH"
+                      },
                       {
                         "label": "Recipient",
                         "value": "0x1CeacBB60cfa23dB79DeE48442039721769eE044"
@@ -429,7 +446,12 @@
                   "label": "Pool action",
                   "value": {
                     "intent": "Pay",
-                    "fields": []
+                    "fields": [
+                      {
+                        "label": "Pay Pool",
+                        "value": "Everything owed in EURC"
+                      }
+                    ]
                   }
                 },
                 {
@@ -437,6 +459,10 @@
                   "value": {
                     "intent": "Receive",
                     "fields": [
+                      {
+                        "label": "Take from Pool",
+                        "value": "All available USDT"
+                      },
                       {
                         "label": "Recipient",
                         "value": "0x24211834D471f5A8Cf4E6f28c176b72Bb09137B9"
@@ -836,7 +862,12 @@
                   "label": "Pool action",
                   "value": {
                     "intent": "Pay",
-                    "fields": []
+                    "fields": [
+                      {
+                        "label": "Pay Pool",
+                        "value": "Everything owed in DXI"
+                      }
+                    ]
                   }
                 },
                 {
@@ -844,6 +875,10 @@
                   "value": {
                     "intent": "Receive",
                     "fields": [
+                      {
+                        "label": "Take from Pool",
+                        "value": "All available USDT"
+                      },
                       {
                         "label": "Recipient",
                         "value": "0x4E15222DBA93a9Ef0272e70fcb7A4a0438937E1F"

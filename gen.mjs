@@ -19,7 +19,7 @@ export const POSITION_MANAGERS = {
 const FLAG_SENDER = '0x0000000000000000000000000000000000000001'; // ActionConstants.MSG_SENDER
 const NATIVE = '0x0000000000000000000000000000000000000000'; // Constants.ETH, Currency.wrap(address(0))
 const WHOLE_BALANCE = '0x8000000000000000000000000000000000000000000000000000000000000000'; // ActionConstants.CONTRACT_BALANCE
-const MAX_U160 = '0xffffffffffffffffffffffffffffffffffffffff';
+const MAX_U160 = '0xffffffffffffffffffffffffffffffffffffffff', MAX_U128 = '0xffffffffffffffffffffffffffffffff';
 
 const DEPLOYMENTS = {
   '1.0': [{ chainId: 1, address: '0xEf1c6E67703c7BD7107eed8303Fbe6EC2554BF6B' }],
@@ -31,10 +31,25 @@ const DEPLOYMENTS = {
   ],
 };
 
-const amount = (path, label, tokenPath, extra = {}) => ({
-  path, label, format: 'tokenAmount', params: { tokenPath, nativeCurrencyAddress: NATIVE, ...extra },
-});
+const inToken = (tokenPath, extra = {}) => ({ format: 'tokenAmount', params: { tokenPath, nativeCurrencyAddress: NATIVE, ...extra } });
+const inNative = (extra = {}) => ({ format: 'tokenAmount', params: { token: NATIVE, nativeCurrencyAddress: NATIVE, ...extra } });
+const amount = (path, label, tokenPath, extra) => ({ path, label, ...inToken(tokenPath, extra) });
+const on = (path, cases) => ({ switch: { expression: { path }, cases } });
+
+// Amounts that stand for something else. The wallet puts the token after the message, and a threshold of 0 is always
+// reached: in the case of one value, it says that value in words. No amount is hidden, since a payment or a token that
+// is not shown is one the signer does not know of (README, point 4).
 const whole = { threshold: WHOLE_BALANCE, message: 'Entire router balance' };
+const unlimited = (from = WHOLE_BALANCE) => ({ threshold: from, message: 'Unlimited' });
+const words = (message) => ({ threshold: '0x00', message });
+const orZero = (path, label, zero, otherwise) => ({ path, label, ...on(path, { '0x00': zero, $default: otherwise }) });
+// ActionConstants.OPEN_DELTA, in v4: all that the pool manager owes the router, or all that the router owes it. For a
+// v2 swap, 0 is Constants.ALREADY_PAID: what the pair was sent before.
+const EARLIER = words('All from earlier steps in'), AVAILABLE = words('All available'), OWED = words('Everything owed in');
+// 2^255 is what the contract holds, whoever pays. The contract pays with all of it. The signer pays as much, and anybody
+// can raise that by sending tokens to the contract, so for the signer it is no limit (README, point 11).
+const paid = (tokenPath, held = whole.message) => on('~.payerIsUser', {
+  '0x00': inToken(tokenPath, { threshold: WHOLE_BALANCE, message: held }), '0x01': inToken(tokenPath, unlimited()) });
 const recipient = (path = '~.recipient', label = 'Recipient') => ({
   path, label, format: 'addressName', params: { types: ['eoa', 'contract'], sources: ['local', 'ens'], senderAddress: [FLAG_SENDER] },
 });
@@ -62,18 +77,10 @@ const V3_FIRST = '~.path.first', V3_LAST = '~.path.hops.[-1].token';
 const POOL = '(address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) poolKey';
 const PATH_KEYS = '(address intermediateCurrency,uint24 fee,int24 tickSpacing,address hooks,bytes hookData)[] path';
 
-// In SETTLE and TAKE, 0 means 'everything that is open'. Hidden, because '0 USDC' would be read as nothing.
-
 // The token of an amount depends on the swap direction.
-const byDirection = (path, label, ifZeroForOne, otherwise) => ({
-  path, label,
-  switch: {
-    expression: { path: '~.swap.zeroForOne' },
-    cases: Object.fromEntries([['0x01', ifZeroForOne], ['0x00', otherwise]].map(([k, c]) => [
-      k, { format: 'tokenAmount', params: { tokenPath: `~.swap.poolKey.${c}`, nativeCurrencyAddress: NATIVE } },
-    ])),
-  },
-});
+const byDirection = (ifZeroForOne, otherwise, extra) => on('~.swap.zeroForOne', {
+  '0x01': inToken(`~.swap.poolKey.${ifZeroForOne}`, extra), '0x00': inToken(`~.swap.poolKey.${otherwise}`, extra) });
+const SENT = ['currency0', 'currency1'], RECEIVED = ['currency1', 'currency0'];
 // 'Minimum Output' is what a swap must produce. It can go to the router first, with a fee taken after it, so it is
 // not what the user gets. 'Minimum to Receive' is kept for the steps that pay the user.
 const hook = (path) => ({ path, label: 'Pool hook', format: 'addressName', params: { types: ['contract'] }, visible: { ifNotIn: [NATIVE] } });
@@ -96,33 +103,33 @@ export function build(version, chainId = 1) {
   const actions = {
     '0x06': { [`((${POOL},bool zeroForOne,uint128 amountIn,uint128 amountOutMinimum${single},bytes hookData) swap)`]: {
       intent: 'Swap', fields: [
-        byDirection('~.swap.amountIn', 'Send', 'currency0', 'currency1'),
-        byDirection('~.swap.amountOutMinimum', 'Minimum Output', 'currency1', 'currency0'),
+        orZero('~.swap.amountIn', 'Send', byDirection(...SENT, EARLIER), byDirection(...SENT)),
+        { path: '~.swap.amountOutMinimum', label: 'Minimum Output', ...byDirection(...RECEIVED) },
         hook('~.swap.poolKey.hooks'), hookData('~.swap.hookData'),
       ] } },
     '0x07': { [`((address currencyIn,${PATH_KEYS}${multi},uint128 amountIn,uint128 amountOutMinimum) swap)`]: {
       intent: 'Swap', fields: [
-        amount('~.swap.amountIn', 'Send', '~.swap.currencyIn'),
+        orZero('~.swap.amountIn', 'Send', inToken('~.swap.currencyIn', EARLIER), inToken('~.swap.currencyIn')),
         amount('~.swap.amountOutMinimum', 'Minimum Output', '~.swap.path.[-1].intermediateCurrency'),
         hook('~.swap.path.[].hooks'), hookData('~.swap.path.[].hookData'),
       ] } },
     '0x08': { [`((${POOL},bool zeroForOne,uint128 amountOut,uint128 amountInMaximum${single},bytes hookData) swap)`]: {
       intent: 'Swap', fields: [
-        byDirection('~.swap.amountInMaximum', 'Maximum to Send', 'currency0', 'currency1'),
-        byDirection('~.swap.amountOut', 'Receive', 'currency1', 'currency0'),
+        { path: '~.swap.amountInMaximum', label: 'Maximum to Send', ...byDirection(...SENT, unlimited(MAX_U128)) },
+        orZero('~.swap.amountOut', 'Receive', byDirection(...RECEIVED, OWED), byDirection(...RECEIVED)),
         hook('~.swap.poolKey.hooks'), hookData('~.swap.hookData'),
       ] } },
     '0x09': { [`((address currencyOut,${PATH_KEYS}${multi},uint128 amountOut,uint128 amountInMaximum) swap)`]: {
       intent: 'Swap', fields: [
-        amount('~.swap.amountInMaximum', 'Maximum to Send', '~.swap.path.[0].intermediateCurrency'),
-        amount('~.swap.amountOut', 'Receive', '~.swap.currencyOut'),
+        amount('~.swap.amountInMaximum', 'Maximum to Send', '~.swap.path.[0].intermediateCurrency', unlimited(MAX_U128)),
+        orZero('~.swap.amountOut', 'Receive', inToken('~.swap.currencyOut', OWED), inToken('~.swap.currencyOut')),
         hook('~.swap.path.[].hooks'), hookData('~.swap.path.[].hookData'),
       ] } },
     '0x0b': { '(address currency,uint256 amount,bool payerIsUser)': { intent: 'Pay', fields: [
-      { ...amount('~.amount', 'Pay Pool', '~.currency', whole), visible: { ifNotIn: [0] } }, payer ] } },
-    '0x0c': { '(address currency,uint256 maxAmount)': { intent: 'Pay', fields: [ amount('~.maxAmount', 'Maximum to Send', '~.currency') ] } },
+      orZero('~.amount', 'Pay Pool', inToken('~.currency', OWED), paid('~.currency')), payer ] } },
+    '0x0c': { '(address currency,uint256 maxAmount)': { intent: 'Pay', fields: [ amount('~.maxAmount', 'Maximum to Send', '~.currency', unlimited()) ] } },
     '0x0e': { '(address currency,address recipient,uint256 amount)': { intent: 'Receive', fields: [
-      { ...amount('~.amount', 'Take from Pool', '~.currency'), visible: { ifNotIn: [0] } }, recipient() ] } },
+      orZero('~.amount', 'Take from Pool', inToken('~.currency', AVAILABLE), inToken('~.currency')), recipient() ] } },
     '0x0f': { '(address currency,uint256 minAmount)': { intent: 'Receive', fields: [ amount('~.minAmount', 'Minimum to Receive', '~.currency') ] } },
     '0x10': { '(address currency,address recipient,uint256 bips)': { intent: 'Fee', fields: [
       percent('~.bips', 'Fee', 2), { path: '~.currency', label: 'Fee Token', format: 'addressName', params: { types: ['token'] } }, recipient('~.recipient', 'Fee Recipient') ] } },
@@ -132,12 +139,12 @@ export function build(version, chainId = 1) {
   const cases = {
     '0x00': { [`(address recipient,uint256 amountIn,uint256 amountOutMinimum,bytes path,bool payerIsUser${hop})`]: {
       intent: 'Swap', fields: [ packedPath,
-        amount('~.amountIn', 'Send', V3_FIRST, whole),
+        { path: '~.amountIn', label: 'Send', ...paid(V3_FIRST) },
         amount('~.amountOutMinimum', 'Minimum Output', V3_LAST),
         recipient(), payer ] } },
     '0x01': { [`(address recipient,uint256 amountOut,uint256 amountInMaximum,bytes path,bool payerIsUser${hop})`]: {
       intent: 'Swap', fields: [ packedPath, // exact-output paths are reversed: the first token is the one received
-        amount('~.amountInMaximum', 'Maximum to Send', V3_LAST),
+        amount('~.amountInMaximum', 'Maximum to Send', V3_LAST, unlimited()),
         amount('~.amountOut', 'Receive', V3_FIRST),
         recipient(), payer ] } },
     '0x02': { '(address token,address recipient,uint160 amount)': { intent: 'Send', fields: [ amount('~.amount', 'Send', '~.token'), recipient() ] } },
@@ -148,18 +155,18 @@ export function build(version, chainId = 1) {
       percent('~.bips', 'Fee', 2), { path: '~.token', label: 'Fee Token', format: 'addressName', params: { types: ['token'] } }, recipient('~.recipient', 'Fee Recipient') ] } },
     '0x08': { [`(address recipient,uint256 amountIn,uint256 amountOutMinimum,address[] path,bool payerIsUser${hop})`]: {
       intent: 'Swap', fields: [
-        amount('~.amountIn', 'Send', '~.path.[0]', whole), amount('~.amountOutMinimum', 'Minimum Output', '~.path.[-1]'), recipient(), payer ] } },
+        orZero('~.amountIn', 'Send', inToken('~.path.[0]', EARLIER), paid('~.path.[0]')), amount('~.amountOutMinimum', 'Minimum Output', '~.path.[-1]'), recipient(), payer ] } },
     '0x09': { [`(address recipient,uint256 amountOut,uint256 amountInMaximum,address[] path,bool payerIsUser${hop})`]: {
       intent: 'Swap', fields: [
-        amount('~.amountInMaximum', 'Maximum to Send', '~.path.[0]'), amount('~.amountOut', 'Receive', '~.path.[-1]'), recipient(), payer ] } },
+        amount('~.amountInMaximum', 'Maximum to Send', '~.path.[0]', unlimited()), amount('~.amountOut', 'Receive', '~.path.[-1]'), recipient(), payer ] } },
     '0x0a': { '(((address token,uint160 amount,uint48 expiration,uint48 nonce) details,address spender,uint256 sigDeadline) permit,bytes signature)': {
       intent: 'Approve', fields: [
-        amount('~.permit.details.amount', 'Allow Spending', '~.permit.details.token', { threshold: MAX_U160, message: 'Unlimited' }),
+        amount('~.permit.details.amount', 'Allow Spending', '~.permit.details.token', unlimited(MAX_U160)),
         { path: '~.permit.spender', label: 'Spender', format: 'addressName', params: { types: ['eoa', 'contract'] } },
         { path: '~.permit.details.expiration', label: 'Approval Expires', format: 'date', params: { encoding: 'timestamp' } },
       ] } },
     '0x0b': { '(address recipient,uint256 amount)': { intent: 'Wrap', fields: [
-      { path: '~.amount', label: 'Wrap', format: 'tokenAmount', params: { token: NATIVE, nativeCurrencyAddress: NATIVE, ...whole } }, recipient() ] } },
+      { path: '~.amount', label: 'Wrap', ...inNative(whole) }, recipient() ] } },
     '0x0c': { '(address recipient,uint256 amountMinimum)': { intent: 'Unwrap', fields: [
       { path: '~.amountMinimum', label: 'Minimum to Receive', format: 'amount' }, recipient() ] } },
     '0x0e': { '(address owner,address token,uint256 minBalance)': { intent: 'Check', fields: [
@@ -169,7 +176,7 @@ export function build(version, chainId = 1) {
     ] } },
     '0x03': { '(((address token,uint160 amount,uint48 expiration,uint48 nonce)[] details,address spender,uint256 sigDeadline) permit,bytes signature)': {
       intent: 'Approve', fields: [
-        amount('~.permit.details.[].amount', 'Allow Spending', '~.permit.details.[].token', { threshold: MAX_U160, message: 'Unlimited' }),
+        amount('~.permit.details.[].amount', 'Allow Spending', '~.permit.details.[].token', unlimited(MAX_U160)),
         { path: '~.permit.spender', label: 'Spender', format: 'addressName', params: { types: ['eoa', 'contract'] } },
         { path: '~.permit.details.[].expiration', label: 'Approval Expires', format: 'date', params: { encoding: 'timestamp' } },
       ] } },
@@ -202,7 +209,7 @@ export function build(version, chainId = 1) {
     ...(v21 ? { '0x40': { '((address depositor,address recipient,address inputToken,address outputToken,uint256 inputAmount,uint256 outputAmount,uint256 destinationChainId,address exclusiveRelayer,uint32 quoteTimestamp,uint32 fillDeadline,uint32 exclusivityDeadline,bytes message,bool useNative) deposit)': {
       intent: 'Bridge', fields: [
         { path: '~.deposit.inputAmount', label: 'Send', switch: { expression: { path: '~.deposit.useNative' }, cases: {
-          '0x01': { format: 'tokenAmount', params: { token: NATIVE, nativeCurrencyAddress: NATIVE, ...whole } },
+          '0x01': inNative(whole),
           '0x00': { format: 'tokenAmount', params: { tokenPath: '~.deposit.inputToken', ...whole } },
         } } },
         // Without an output token the pool picks one, and a wallet cannot say which: refused.
@@ -227,13 +234,19 @@ export function build(version, chainId = 1) {
   const mask = v21 ? '0x7f' : version === '1.0' ? '0x1f' : '0x3f';
 
   // Each byte of `commands` says how to read the input at the same position. The router requires as many of one as of
-  // the other, and so does the format.
-  const steps = { path: '#.inputs.[]', label: 'Step', switch: { expression: { path: '#.commands.[]', mask }, cases } };
+  // the other, and so does the format. The high bit of that byte allows the step to fail while the rest goes on. It is
+  // shown when it is set, before the step it is about: what such a step promises may not happen (README, point 12).
+  const plain = Object.keys(cases).filter((k) => k !== '$default').map(Number).sort((a, b) => a - b);
+  const steps = { iteration: 'bundled', fields: [
+    { path: '#.commands.[]', label: 'Allowed to Fail', format: 'enum', params: { $ref: '$.metadata.enums.allowedToFail', mask: '0x80' }, visible: { ifNotIn: plain } },
+    { path: '#.inputs.[]', label: 'Step', switch: { expression: { path: '#.commands.[]', mask }, cases } },
+  ] };
   const native = { path: '@.value', label: 'Native Amount', format: 'amount', visible: { ifNotIn: [0] } };
   return {
     $schema: SCHEMA,
     context: { $id: `Uniswap Universal Router ${version}`, contract: { deployments: chainId === 1 ? DEPLOYMENTS[version] : [] } },
     metadata: { owner: 'Uniswap Labs', contractName: 'Universal Router', info: { url: 'https://uniswap.org/' },
+      enums: { allowedToFail: { '0x00': 'No', '0x80': 'Yes, the rest may continue' } },
       ...(older ? {} : { constants: { v3PositionManager: POSITION_MANAGERS[chainId].v3, v4PositionManager: POSITION_MANAGERS[chainId].v4 } }) },
     display: { formats: {
       'execute(bytes commands,bytes[] inputs,uint256 deadline)': { $id: 'execute with deadline', intent: 'Uniswap trade',
@@ -261,8 +274,10 @@ export function buildPositions(chainId = 1) {
   const position = { path: '~.tokenId', label: 'Position', format: 'nftName', params: { collectionPath: '@.to' } };
   const payer = { path: '~.payerIsUser', label: 'Paid by Caller', format: 'raw', visible: { ifNotIn: [true] } };
   const range = [raw('~.tickLower', 'Lower Tick'), raw('~.tickUpper', 'Upper Tick')];
+  // 0: as much as the position manager owes the pool in the other form, wrapped or not
+  const wrapped = (label) => orZero('~.amount', label, inNative(words('As much as is owed, in')), inNative({ threshold: WHOLE_BALANCE, message: 'Entire balance' }));
   const mint = (liquidity) => ({ intent: 'Create position', fields: [
-    amount('~.amount0Max', 'Maximum to Send', '~.poolKey.currency0'), amount('~.amount1Max', 'Maximum to Send', '~.poolKey.currency1'),
+    ...[0, 1].map((k) => amount(`~.amount${k}Max`, 'Maximum to Send', `~.poolKey.currency${k}`, unlimited(MAX_U128))),
     ...(liquidity ? [raw('~.liquidity', 'Liquidity')] : []), ...range,
     recipient('~.owner', 'Position Owner'), hook('~.poolKey.hooks'), hookData('~.hookData') ] });
   const actions = {
@@ -276,21 +291,18 @@ export function buildPositions(chainId = 1) {
     '0x04': { '(uint256 tokenId,uint128 amount0Max,uint128 amount1Max,bytes hookData)': { intent: 'Add liquidity', fields: [
       position, raw('~.amount0Max', 'Max Token0 (raw)'), raw('~.amount1Max', 'Max Token1 (raw)'), hookData('~.hookData') ] } },
     '0x05': { [`(${POOL},int24 tickLower,int24 tickUpper,uint128 amount0Max,uint128 amount1Max,address owner,bytes hookData)`]: mint(false) },
-    // 0 is "what is owed", hidden as in the router: the token is named either way
     '0x0b': { '(address currency,uint256 amount,bool payerIsUser)': { intent: 'Pay', fields: [
-      ticker('~.currency'), { ...amount('~.amount', 'Pay Pool', '~.currency', { threshold: WHOLE_BALANCE, message: 'Entire balance' }), visible: { ifNotIn: [0] } }, payer ] } },
+      orZero('~.amount', 'Pay Pool', inToken('~.currency', OWED), paid('~.currency', 'Entire balance')), payer ] } },
     '0x0d': { '(address currency0,address currency1)': { intent: 'Pay', fields: [ticker('~.currency0'), ticker('~.currency1')] } },
     '0x0e': { '(address currency,address recipient,uint256 amount)': { intent: 'Receive', fields: [
-      ticker('~.currency'), { ...amount('~.amount', 'Take from Pool', '~.currency'), visible: { ifNotIn: [0] } }, recipient() ] } },
+      orZero('~.amount', 'Take from Pool', inToken('~.currency', AVAILABLE), inToken('~.currency')), recipient() ] } },
     '0x11': { '(address currency0,address currency1,address recipient)': { intent: 'Receive', fields: [ticker('~.currency0'), ticker('~.currency1'), recipient()] } },
     '0x12': { '(address currency)': { intent: 'Settle', fields: [ticker('~.currency')] } },
     // what is owed is given up when it is this amount or less
-    '0x13': { '(address currency,uint256 amountMax)': { intent: 'Receive', fields: [amount('~.amountMax', 'Forfeit if at Most', '~.currency')] } },
+    '0x13': { '(address currency,uint256 amountMax)': { intent: 'Receive', fields: [amount('~.amountMax', 'Forfeit if at Most', '~.currency', unlimited())] } },
     '0x14': { '(address currency,address to)': { intent: 'Collect', fields: [ticker('~.currency', 'Collect All'), recipient('~.to')] } },
-    '0x15': { '(uint256 amount)': { intent: 'Wrap', fields: [
-      { path: '~.amount', label: 'Wrap', format: 'tokenAmount', params: { token: NATIVE, nativeCurrencyAddress: NATIVE, threshold: WHOLE_BALANCE, message: 'Entire balance' }, visible: { ifNotIn: [0] } } ] } },
-    '0x16': { '(uint256 amount)': { intent: 'Unwrap', fields: [
-      { path: '~.amount', label: 'Unwrap', format: 'tokenAmount', params: { token: NATIVE, nativeCurrencyAddress: NATIVE, threshold: WHOLE_BALANCE, message: 'Entire balance' }, visible: { ifNotIn: [0] } } ] } },
+    '0x15': { '(uint256 amount)': { intent: 'Wrap', fields: [wrapped('Wrap')] } },
+    '0x16': { '(uint256 amount)': { intent: 'Unwrap', fields: [wrapped('Unwrap')] } },
     $default: 'reject',
   };
   return {

@@ -6,7 +6,8 @@ import { render, Refused } from './reader.mjs';
 
 const files = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync('cases').filter((f) => f.endsWith('.json')).map((f) => `cases/${f}`);
 const descriptor = (v) => JSON.parse(fs.readFileSync(`descriptors/universal-router-${v}.json`));
-const flat = (r) => r.fields.flatMap((f) => (f.steps ? f.steps.flatMap((s) => (s.steps ? s.steps : [s])) : [f])).map((f) => `${f.label}: ${f.value}`);
+const rows = (f) => (f.steps ? f.steps.flatMap(rows) : [f]);
+const flat = (r) => r.fields.flatMap(rows).map((f) => `${f.label}: ${f.value}`);
 let wrong = 0, total = 0;
 for (const file of files) {
   const suite = JSON.parse(fs.readFileSync(file));

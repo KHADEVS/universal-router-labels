@@ -15,7 +15,7 @@ for (const t of sample.txs) {
   // keep the calls whose v4 plan has a multi-hop action (0x07 or 0x09)
   const single = JSON.parse(JSON.stringify(D[own])); // refuse the multi-hop actions to find them
   let has = false;
-  for (const f of Object.values(single.display.formats)) { const sw = f.fields.find((x) => x.switch).switch.cases['0x10']; const a = Object.values(sw)[0].fields.find((x) => x.switch).switch.cases; delete a['0x07']; delete a['0x09']; }
+  for (const f of Object.values(single.display.formats)) { const sw = f.fields.find((x) => x.iteration).fields.find((x) => x.switch).switch.cases['0x10']; const a = Object.values(sw)[0].fields.find((x) => x.switch).switch.cases; delete a['0x07']; delete a['0x09']; }
   try { render(single, tx, env); } catch (e) { if (e instanceof Refused) has = true; }
   if (!has) continue;
   const key = `router ${own} read with the ${other} descriptor`; n[key] ??= { multiHop: 0, refused: 0, sameAmounts: 0, otherAmounts: 0 }; n[key].multiHop++;

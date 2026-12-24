@@ -132,7 +132,9 @@
                                     "format": "tokenAmount",
                                     "params": {
                                       "tokenPath": "~.poolKey.currency0",
-                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                      "threshold": "0xffffffffffffffffffffffffffffffff",
+                                      "message": "Unlimited"
                                     }
                                   },
                                   {
@@ -141,7 +143,9 @@
                                     "format": "tokenAmount",
                                     "params": {
                                       "tokenPath": "~.poolKey.currency1",
-                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                      "threshold": "0xffffffffffffffffffffffffffffffff",
+                                      "message": "Unlimited"
                                     }
                                   },
                                   {
@@ -285,7 +289,9 @@
                                     "format": "tokenAmount",
                                     "params": {
                                       "tokenPath": "~.poolKey.currency0",
-                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                      "threshold": "0xffffffffffffffffffffffffffffffff",
+                                      "message": "Unlimited"
                                     }
                                   },
                                   {
@@ -294,7 +300,9 @@
                                     "format": "tokenAmount",
                                     "params": {
                                       "tokenPath": "~.poolKey.currency1",
-                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                      "threshold": "0xffffffffffffffffffffffffffffffff",
+                                      "message": "Unlimited"
                                     }
                                   },
                                   {
@@ -358,24 +366,50 @@
                                 "intent": "Pay",
                                 "fields": [
                                   {
-                                    "path": "~.currency",
-                                    "label": "Token",
-                                    "format": "tokenTicker"
-                                  },
-                                  {
                                     "path": "~.amount",
                                     "label": "Pay Pool",
-                                    "format": "tokenAmount",
-                                    "params": {
-                                      "tokenPath": "~.currency",
-                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                      "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                                      "message": "Entire balance"
-                                    },
-                                    "visible": {
-                                      "ifNotIn": [
-                                        0
-                                      ]
+                                    "switch": {
+                                      "expression": {
+                                        "path": "~.amount"
+                                      },
+                                      "cases": {
+                                        "0x00": {
+                                          "format": "tokenAmount",
+                                          "params": {
+                                            "tokenPath": "~.currency",
+                                            "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                            "threshold": "0x00",
+                                            "message": "Everything owed in"
+                                          }
+                                        },
+                                        "$default": {
+                                          "switch": {
+                                            "expression": {
+                                              "path": "~.payerIsUser"
+                                            },
+                                            "cases": {
+                                              "0x00": {
+                                                "format": "tokenAmount",
+                                                "params": {
+                                                  "tokenPath": "~.currency",
+                                                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                                  "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
+                                                  "message": "Entire balance"
+                                                }
+                                              },
+                                              "0x01": {
+                                                "format": "tokenAmount",
+                                                "params": {
+                                                  "tokenPath": "~.currency",
+                                                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                                  "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
+                                                  "message": "Unlimited"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
                                     }
                                   },
                                   {
@@ -413,22 +447,30 @@
                                 "intent": "Receive",
                                 "fields": [
                                   {
-                                    "path": "~.currency",
-                                    "label": "Token",
-                                    "format": "tokenTicker"
-                                  },
-                                  {
                                     "path": "~.amount",
                                     "label": "Take from Pool",
-                                    "format": "tokenAmount",
-                                    "params": {
-                                      "tokenPath": "~.currency",
-                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                                    },
-                                    "visible": {
-                                      "ifNotIn": [
-                                        0
-                                      ]
+                                    "switch": {
+                                      "expression": {
+                                        "path": "~.amount"
+                                      },
+                                      "cases": {
+                                        "0x00": {
+                                          "format": "tokenAmount",
+                                          "params": {
+                                            "tokenPath": "~.currency",
+                                            "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                            "threshold": "0x00",
+                                            "message": "All available"
+                                          }
+                                        },
+                                        "$default": {
+                                          "format": "tokenAmount",
+                                          "params": {
+                                            "tokenPath": "~.currency",
+                                            "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                                          }
+                                        }
+                                      }
                                     }
                                   },
                                   {
@@ -509,7 +551,9 @@
                                     "format": "tokenAmount",
                                     "params": {
                                       "tokenPath": "~.currency",
-                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                      "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
+                                      "message": "Unlimited"
                                     }
                                   }
                                 ]
@@ -552,17 +596,30 @@
                                   {
                                     "path": "~.amount",
                                     "label": "Wrap",
-                                    "format": "tokenAmount",
-                                    "params": {
-                                      "token": "0x0000000000000000000000000000000000000000",
-                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                      "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                                      "message": "Entire balance"
-                                    },
-                                    "visible": {
-                                      "ifNotIn": [
-                                        0
-                                      ]
+                                    "switch": {
+                                      "expression": {
+                                        "path": "~.amount"
+                                      },
+                                      "cases": {
+                                        "0x00": {
+                                          "format": "tokenAmount",
+                                          "params": {
+                                            "token": "0x0000000000000000000000000000000000000000",
+                                            "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                            "threshold": "0x00",
+                                            "message": "As much as is owed, in"
+                                          }
+                                        },
+                                        "$default": {
+                                          "format": "tokenAmount",
+                                          "params": {
+                                            "token": "0x0000000000000000000000000000000000000000",
+                                            "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                            "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
+                                            "message": "Entire balance"
+                                          }
+                                        }
+                                      }
                                     }
                                   }
                                 ]
@@ -575,17 +632,30 @@
                                   {
                                     "path": "~.amount",
                                     "label": "Unwrap",
-                                    "format": "tokenAmount",
-                                    "params": {
-                                      "token": "0x0000000000000000000000000000000000000000",
-                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                      "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                                      "message": "Entire balance"
-                                    },
-                                    "visible": {
-                                      "ifNotIn": [
-                                        0
-                                      ]
+                                    "switch": {
+                                      "expression": {
+                                        "path": "~.amount"
+                                      },
+                                      "cases": {
+                                        "0x00": {
+                                          "format": "tokenAmount",
+                                          "params": {
+                                            "token": "0x0000000000000000000000000000000000000000",
+                                            "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                            "threshold": "0x00",
+                                            "message": "As much as is owed, in"
+                                          }
+                                        },
+                                        "$default": {
+                                          "format": "tokenAmount",
+                                          "params": {
+                                            "token": "0x0000000000000000000000000000000000000000",
+                                            "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                            "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
+                                            "message": "Entire balance"
+                                          }
+                                        }
+                                      }
                                     }
                                   }
                                 ]

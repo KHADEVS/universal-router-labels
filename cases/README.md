@@ -4,7 +4,7 @@ Calls to the Universal Router with what a careful wallet shows for each, or the 
 
 | File | Cases | What they are |
 |---|---|---|
-| `built-to-mislead.json` | 90 | Calls built by hand to mislead: output sent elsewhere, a fee taken after the swap, an address appended to a path, a bridge recipient that looks like a flag, a position permit for a stranger, a new position owned by the router, a position call encoded more loosely than the position manager accepts, a command read differently by an older router, a sweep minimum with bits above the 160 the router checks, inputs on which `abi.decode` reverts. 42 of them must be refused. |
+| `built-to-mislead.json` | 115 | Calls built by hand to mislead: output sent elsewhere, a fee taken after the swap, an address appended to a path, a bridge recipient that looks like a flag, a position permit for a stranger, a new position owned by the router, a position call encoded more loosely than the position manager accepts, a command read differently by an older router, a sweep minimum with bits above the 160 the router checks, inputs on which `abi.decode` reverts, a debt left to the signer, an amount of 2^255 that the signer pays, a minimum in a step that may fail. 42 of them must be refused. |
 | `../registry-tests/*.tests.json` | 24 | Real Mainnet transactions, in the test format of the ERC-7730 registry. |
 
 ## Format of `built-to-mislead.json`
@@ -33,6 +33,7 @@ Calls to the Universal Router with what a careful wallet shows for each, or the 
 How values are written here:
 
 - amounts in token units with trailing zeros removed, then the symbol; a token the environment does not know is shown as `(unknown token <address>)` with its raw amount;
+- an amount that stands for something else as the message of the descriptor, then the symbol, as in `Everything owed in USDC`;
 - the sender as `You`, the router as `Uniswap router`, any other address as it is in the call;
 - dates as `YYYY-MM-DD HH:MM UTC`;
 - a chain by its name in `chainNames`, or `chain <id>`.

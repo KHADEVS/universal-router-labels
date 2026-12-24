@@ -39,9 +39,9 @@ The same calls, measured for any wallet that shows them in full:
 | Mainnet: commands | 1 | 2 | 5 | 43 |
 | Mainnet: v4 actions, all `V4_SWAP` commands together | 3 | 3 | 6 | 21 |
 | Mainnet: v4 actions in one `V4_SWAP` | 3 | 3 | 5 | 10 |
-| Mainnet: label and value pairs these descriptors show | 7 | 9 | 22 | 87 |
+| Mainnet: label and value pairs these descriptors show | 7 | 9 | 23 | 87 |
 | Other chains: calldata, bytes | 1,092 | 1,412 | 2,254 | 5,018 |
-| Other chains: label and value pairs these descriptors show | 5 | 11 | 18 | 26 |
+| Other chains: label and value pairs these descriptors show | 5 | 13 | 18 | 30 |
 
 The display never goes deeper than two levels: a command, and the v4 actions inside it. No sampled call holds a sub-plan. Five Mainnet calls (0.3%) have more than 8 commands, the plugin's limit (`MAX_COMMANDS_HANDLED`).
 

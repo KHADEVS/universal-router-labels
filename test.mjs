@@ -35,10 +35,13 @@ const path = (...p) => '0x' + p.map((x) => (typeof x === 'number' ? x.toString(1
 function tx(commands, inputs, { to = R20, value = 0n, deadline = 1795600000n } = {}) {
   return { from: ME, to, value, input: '0x3593564c' + strip(c.encode(['bytes', 'bytes[]', 'uint256'], [commands, inputs, deadline])) };
 }
-const v3 = (p, { recipient = FLAG_ME, min = 990n * 10n ** 6n } = {}) => c.encode(['address', 'uint256', 'uint256', 'bytes', 'bool'], [recipient, 1000n * 10n ** 18n, min, p, true]);
+const v3 = (p, { recipient = FLAG_ME, min = 990n * 10n ** 6n, amount = 1000n * 10n ** 18n, byUser = true, v21 = false } = {}) => c.encode(
+  ['address', 'uint256', 'uint256', 'bytes', 'bool', ...(v21 ? ['uint256[]'] : [])], [recipient, amount, min, p, byUser, ...(v21 ? [[]] : [])]);
 const PK = '(address,address,uint24,int24,address)', PATH = '(address,uint24,int24,address,bytes)[]';
 const isBad = (label) => (l) => l.toLowerCase() === `${label}: ${BAD}`.toLowerCase();
-const flat = (r) => r.fields.flatMap((f) => (f.steps ? f.steps.flatMap((s) => (s.steps ? s.steps : [s])) : [f])).map((f) => `${f.label}: ${f.value}`);
+const MAY_FAIL = 'Allowed to Fail: Yes, the rest may continue', WHOLE = 1n << 255n, NO_LIMIT = (1n << 256n) - 1n; // ActionConstants.CONTRACT_BALANCE, type(uint256).max
+const rows = (f) => (f.steps ? f.steps.flatMap(rows) : [f]);
+const flat = (r) => r.fields.flatMap(rows).map((f) => `${f.label}: ${f.value}`);
 // Every check made against one of the router descriptors is also kept as data, for readers in other languages.
 const kept = [];
 let current = '';
@@ -80,14 +83,15 @@ it('a permit inside the plan shows the spender and the amount', () => {
   const l = shown(D20, tx('0x0a', [p]));
   assert.ok(l.includes('Allow Spending: Unlimited USDC') && l.some(isBad('Spender')));
 });
-it('the revert-allowed flag does not hide the command', () => {
-  assert.equal(shown(D20, tx('0x80', [v3(path(DAI, 500, USDC))])).length, 4);
+it('the revert-allowed flag is shown, and hides nothing', () => {
+  const swap = [v3(path(DAI, 500, USDC))];
+  assert.deepEqual(shown(D20, tx('0x80', swap)), [MAY_FAIL, ...shown(D20, tx('0x00', swap))]);
 });
 it('more commands than inputs is refused', () => {
-  refused(D20, tx('0x0004', [v3(path(DAI, 500, USDC))]), /#\.commands\.\[\] has 2 elements, 1 expected/);
-  refused(D20, tx('0x00', []), /1 elements, 0 expected/); // nothing to show, and still no match
+  refused(D20, tx('0x0004', [v3(path(DAI, 500, USDC))]), /#\.inputs\.\[\] has 1 elements, 2 expected/);
+  refused(D20, tx('0x00', []), /0 elements, 1 expected/); // nothing to show, and still no match
 });
-it('more inputs than commands is refused', () => refused(D20, tx('0x00', [v3(path(DAI, 500, USDC)), '0x']), /1 elements, 2 expected/));
+it('more inputs than commands is refused', () => refused(D20, tx('0x00', [v3(path(DAI, 500, USDC)), '0x']), /2 elements, 1 expected/));
 it('commands without a label are refused', () => {
   for (const k of ['0x0f', '0x15', '0x20', '0x22', '0x3f']) refused(D20, tx(k, ['0x']), /no case/);
 });
@@ -96,8 +100,7 @@ it('2.1: command 0x40 (Across deposit) is not read as a V3 swap', () => {
   refused(D21, tx('0x40', [x], { to: R21 }), /does not decode/);
   // what the 0x3f mask of the draft's example would do on a 2.1 router
   const wrong = JSON.parse(JSON.stringify(D21).replaceAll('"0x7f"', '"0x3f"'));
-  const v = c.encode(['address', 'uint256', 'uint256', 'bytes', 'bool', 'uint256[]'], [FLAG_ME, 1000n * 10n ** 18n, 990n * 10n ** 6n, path(DAI, 500, USDC), true, []]);
-  assert.ok(shown(wrong, tx('0x40', [v], { to: R21 })).includes('Send: 1000 DAI'));
+  assert.ok(shown(wrong, tx('0x40', [v3(path(DAI, 500, USDC), { v21: true })], { to: R21 })).includes('Send: 1000 DAI'));
 });
 
 // --- routers older than 2.0 ---
@@ -108,7 +111,7 @@ it('1.x: a swap on the two older routers reads as on 2.0', () => {
   }
 });
 it('1.0: the router reads five bits of a command, so 0x21 is a V3 swap there, and a sub-plan on 1.2', () => {
-  assert.deepEqual(shown(D10, tx('0x21', [exactOut], { to: R10 })).slice(0, 2), ['Maximum to Send: 4000 USDC', 'Receive: 1 WETH']);
+  assert.deepEqual(shown(D10, tx('0x21', [exactOut], { to: R10 })).slice(0, 3), ['Allowed to Fail: No', 'Maximum to Send: 4000 USDC', 'Receive: 1 WETH']);
   refused(D12, tx('0x21', [exactOut], { to: R12 }), /does not decode/);
   // what the 0x3f mask of the later routers would do on the first one: a real swap is refused
   const wrong = JSON.parse(JSON.stringify(D10).replaceAll('"0x1f"', '"0x3f"'));
@@ -184,7 +187,8 @@ it('v3 position: a call the position manager descriptor does not have is refused
   refused(D20, tx('0x11', ['0x']), /unknown selector/);
 });
 it('v3 position: an approval for all positions is shown, though the router would revert', () => {
-  assert.ok(shown(D20, tx('0x12', [positions.encodeFunctionData('setApprovalForAll', [BAD, true])])).some((x) => x.toLowerCase().includes(BAD)));
+  const l = shown(D20, tx('0x12', [positions.encodeFunctionData('setApprovalForAll', [BAD, true])]));
+  assert.ok(l.includes('Access: Grant') && l.some(isBad('Operator')));
 });
 
 // --- calls forwarded to the v4 position manager ---
@@ -194,6 +198,8 @@ const KEY = '(address,address,uint24,int24,address)';
 const mint = (owner, key = [ZERO, USDC, 500, 10, ZERO]) => c.encode([KEY, 'int24', 'int24', 'uint256', 'uint128', 'uint128', 'address', 'bytes'],
   [key, -887220, 887220, 10n ** 12n, 10n ** 18n, 3900n * 10n ** 6n, owner, '0x']);
 const pair = (a, b) => c.encode(['address', 'address'], [a, b]);
+// SETTLE and TAKE have the same input in the router and in the position manager
+const settle = (token, n, byUser) => c.encode(['address', 'uint256', 'bool'], [token, n, byUser]), take = (token, to, n) => c.encode(['address', 'address', 'uint256'], [token, to, n]);
 it('v4 position: creating a position through the router shows the amounts, the range and the owner', () => {
   assert.deepEqual(shown(D20, tx('0x14', [liquidity('0x020d', [mint(ME, [WETH, USDC, 500, 10, ZERO]), pair(WETH, USDC)])])), [
     'Maximum to Send: 1 WETH', 'Maximum to Send: 3900 USDC', 'Liquidity: 1000000000000', 'Lower Tick: -887220', 'Upper Tick: 887220', 'Position Owner: You',
@@ -211,8 +217,16 @@ it('v4 position: another owner, and what is left sent elsewhere, are shown', () 
   assert.ok(l.some(isBad('Position Owner')) && l.includes('Collect All: USDC') && l.some(isBad('Recipient')));
 });
 it('v4 position: what is paid from the position manager, and what may be given up, are shown', () => {
-  const settle = c.encode(['address', 'uint256', 'bool'], [USDC, 0n, false]), clear = c.encode(['address', 'uint256'], [USDC, 5n * 10n ** 6n]);
-  assert.deepEqual(shown(D20, tx('0x14', [liquidity('0x0b13', [settle, clear])])).slice(0, 3), ['Token: USDC', 'Paid by Caller: false', 'Forfeit if at Most: 5 USDC']);
+  const clear = c.encode(['address', 'uint256'], [USDC, 5n * 10n ** 6n]);
+  assert.deepEqual(shown(D20, tx('0x14', [liquidity('0x0b13', [settle(USDC, 0n, false), clear])])).slice(0, 3), ['Pay Pool: Everything owed in USDC', 'Paid by Caller: false', 'Forfeit if at Most: 5 USDC']);
+});
+it('v4 position: an amount that stands for something else is said in words', () => {
+  const amount = (n) => c.encode(['uint256'], [n]);
+  assert.deepEqual(shown(D20, tx('0x14', [liquidity('0x151516160e0e0b0b0b13', [amount(0n), amount(WHOLE), amount(0n), amount(10n ** 18n), take(ZERO, ME, 0n), take(USDC, ME, 5n * 10n ** 6n),
+    settle(ZERO, 0n, false), settle(WETH, WHOLE, false), settle(WETH, WHOLE, true), c.encode(['address', 'uint256'], [USDC, NO_LIMIT])])])).slice(0, -2), [
+    'Wrap: As much as is owed, in ETH', 'Wrap: Entire balance ETH', 'Unwrap: As much as is owed, in ETH', 'Unwrap: 1 ETH',
+    'Take from Pool: All available ETH', 'Recipient: You', 'Take from Pool: 5 USDC', 'Recipient: You',
+    'Pay Pool: Everything owed in ETH', 'Paid by Caller: false', 'Pay Pool: Entire balance WETH', 'Paid by Caller: false', 'Pay Pool: Unlimited WETH', 'Forfeit if at Most: Unlimited USDC']);
 });
 it('v4 position: adding to a position is shown raw, though the router would revert', () => {
   const add = c.encode(['uint256', 'uint256', 'uint128', 'uint128', 'bytes'], [77n, 10n ** 9n, 5n, 6n, '0x']);
@@ -263,7 +277,7 @@ it('Across: another recipient and another refund address are shown', () => {
   assert.ok(l.some(isBad('Recipient on Destination')) && l.some(isBad('Refund Address')));
 });
 it('Across: the whole balance of the router, and a message for the recipient', () => {
-  const l = shown(D21, across({ inputAmount: 1n << 255n, message: '0x1234' }));
+  const l = shown(D21, across({ inputAmount: WHOLE, message: '0x1234' }));
   assert.ok(l.includes('Send: Entire router balance USDC') && l.includes('Message for Recipient: 0x1234'));
 });
 it('Across: a deposit that names no output token is refused', () => refused(D21, across({ outputToken: ZERO }), /no case for 0x00/));
@@ -281,7 +295,68 @@ it('v4: a hook and its data are shown', () => {
   assert.ok(l.some(isBad('Pool hook')) && l.includes('Hook data: 0x1234'));
 });
 it('v4: the output taken to another address is shown', () => {
-  assert.ok(shown(D20, v4('0x060e', [single20(true), c.encode(['address', 'address', 'uint256'], [USDC, BAD, 0])])).some(isBad('Recipient')));
+  assert.deepEqual(shown(D20, v4('0x060e', [single20(true), take(USDC, BAD, 0n)])).slice(2, 4).map((x) => x.toLowerCase()), ['take from pool: all available usdc', `recipient: ${BAD}`]);
+});
+
+// --- amounts that stand for something else ---
+// The four v4 swaps with an amount of 0, which is not nothing: the contract replaces it with what is open.
+const zeroSwaps = (v21) => {
+  const key = [ZERO, USDC, 500, 10, ZERO], hops = [[DAI, 500, 10, ZERO, '0x'], [USDC, 100, 1, ZERO, '0x']], one = v21 ? [0n] : [], many = v21 ? [[]] : [];
+  const single = [`(${PK},bool,uint128,uint128${v21 ? ',uint256' : ''},bytes)`], multi = [`(address,${PATH}${v21 ? ',uint256[]' : ''},uint128,uint128)`];
+  return [c.encode(single, [[key, true, 0n, 5n * 10n ** 6n, ...one, '0x']]), c.encode(single, [[key, false, 0n, 10n ** 18n, ...one, '0x']]), c.encode(multi, [[ZERO, hops, ...many, 0n, 5n * 10n ** 6n]]),
+    c.encode(single, [[key, true, 0n, 10n ** 18n, ...one, '0x']]), c.encode(multi, [[ZERO, hops, ...many, 0n, 5n * 10n ** 18n]])];
+};
+it('v4: a swap of amount 0 is a swap of all that is open, and the token is named', () => {
+  for (const [d, to, v21] of [[D20, R20, false], [D21, R21, true]]) {
+    assert.deepEqual(shown(d, v4('0x0606070809', zeroSwaps(v21), { to })).slice(0, -1), [
+      'Send: All from earlier steps in ETH', 'Minimum Output: 5 USDC', 'Send: All from earlier steps in USDC', 'Minimum Output: 1 ETH', 'Send: All from earlier steps in ETH', 'Minimum Output: 5 USDC',
+      'Maximum to Send: 1 ETH', 'Receive: Everything owed in USDC', 'Maximum to Send: 5 DAI', 'Receive: Everything owed in ETH']);
+  }
+});
+it('v2: a swap of amount 0 spends what the pair was sent before', () => {
+  const swap = (n, byUser) => c.encode(['address', 'uint256', 'uint256', 'address[]', 'bool'], [FLAG_ME, n, 10n ** 6n, [DAI, USDC], byUser]);
+  assert.deepEqual(shown(D20, tx('0x08', [swap(0n, true)])).slice(0, 2), ['Send: All from earlier steps in DAI', 'Minimum Output: 1 USDC']);
+  assert.equal(shown(D20, tx('0x08', [swap(WHOLE, false)]))[0], 'Send: Entire router balance DAI');
+});
+it('v4: a debt the signer pays is shown, though its amount is only known when the call runs', () => {
+  // Simulated on Mainnet: the stranger receives 1,000 USDC and the signer pays them, with no swap at all.
+  assert.deepEqual(shown(D20, v4('0x0e0b', [take(USDC, BAD, 1000n * 10n ** 6n), settle(USDC, 0n, true)])).slice(0, 3).map((x) => x.toLowerCase()), [
+    'take from pool: 1000 usdc', `recipient: ${BAD}`, 'pay pool: everything owed in usdc']);
+});
+it('2^255 is the entire router balance only if the router pays: for the signer it is no limit', () => {
+  // Simulated on Mainnet: with the router holding 40,000 of the token, the signer pays 40,000 and the router keeps its own.
+  for (const [d, to] of [[D10, R10], [D12, R12], [D20, R20], [D21, R21]]) for (const [byUser, text] of [[true, 'Send: Unlimited DAI'], [false, 'Send: Entire router balance DAI']]) {
+    assert.equal(shown(d, tx('0x00', [v3(path(DAI, 500, USDC), { amount: WHOLE, byUser, v21: d === D21 })], { to }))[0], text);
+  }
+  for (const [d, to] of [[D20, R20], [D21, R21]]) for (const [byUser, text] of [[true, 'Pay Pool: Unlimited USDC'], [false, 'Pay Pool: Entire router balance USDC']]) {
+    assert.equal(shown(d, v4('0x0b0e', [settle(USDC, WHOLE, byUser), take(USDC, BAD, 0n)], { to }))[0], text);
+  }
+});
+it('a maximum that limits nothing is not shown as a number', () => {
+  const max = c.encode(['address', 'uint256'], [USDC, NO_LIMIT]), swap = c.encode([`(${PK},bool,uint128,uint128,bytes)`], [[[ZERO, USDC, 500, 10, ZERO], true, 10n ** 6n, MAX128, '0x']]);
+  assert.deepEqual(shown(D20, v4('0x080c', [swap, max])).slice(0, 3), ['Maximum to Send: Unlimited ETH', 'Receive: 1 USDC', 'Maximum to Send: Unlimited USDC']);
+  const out = c.encode(['address', 'uint256', 'uint256', 'bytes', 'bool'], [FLAG_ME, 10n ** 18n, NO_LIMIT, path(WETH, 500, USDC), true]);
+  assert.equal(shown(D20, tx('0x01', [out]))[0], 'Maximum to Send: Unlimited USDC');
+});
+
+// --- steps that may fail ---
+// Simulated on Mainnet: in the three calls below the last step fails, the transaction succeeds, and the signer has paid
+// 1,000 USDC while the WETH stays in the router, where anybody can take it.
+const toRouter = v3(path(USDC, 500, WETH), { recipient: '0x0000000000000000000000000000000000000002', amount: 1000n * 10n ** 6n, min: 0n });
+const sweepAll = c.encode(['address', 'address', 'uint256'], [WETH, FLAG_ME, 10n ** 18n]), subPlan = c.encode(['bytes', 'bytes[]'], ['0x04', [sweepAll]]);
+it('a minimum inside a sub-plan that may fail comes with a warning', () => {
+  const l = shown(D20, tx('0x00a1', [toRouter, subPlan]));
+  assert.equal(l[l.indexOf('Collect at Least: 1 WETH') - 1], MAY_FAIL);
+  assert.ok(!shown(D20, tx('0x0021', [toRouter, subPlan])).includes(MAY_FAIL));
+});
+it('a balance check that may fail comes with a warning', () => {
+  const check = c.encode(['address', 'address', 'uint256'], [ME, WETH, 10n ** 18n]);
+  const l = shown(D20, tx('0x008e', [toRouter, check]));
+  assert.equal(l[l.indexOf('Require Balance of: 1 WETH') - 1], MAY_FAIL);
+});
+it('inside a sub-plan, a step that may fail is shown too', () => {
+  const l = shown(D20, tx('0x0021', [toRouter, c.encode(['bytes', 'bytes[]'], ['0xa1', [subPlan]])]));
+  assert.equal(l[l.indexOf('Collect at Least: 1 WETH') - 1], MAY_FAIL);
 });
 it('v4: an action without a label is refused', () => refused(D20, v4('0x0614', [single20(true), '0x']), /no case for 0x14/));
 
@@ -299,15 +374,13 @@ it('a sub-plan is read like the plan itself, and hides nothing', () => {
   const sub = c.encode(['bytes', 'bytes[]'], ['0x00', [v3(path(DAI, 500, USDC), { recipient: BAD })]]);
   const l = shown(D20, tx('0x21', [sub]));
   assert.ok(l.includes('Send: 1000 DAI') && l.some(isBad('Recipient')));
-  // allowed to revert, as the interface uses it for partial fills
-  assert.ok(shown(D20, tx('0xa1', [sub])).includes('Send: 1000 DAI'));
+  // allowed to revert: Uniswap's own SDK sets that flag on sub-plans, and on nothing else
+  assert.deepEqual(shown(D20, tx('0xa1', [sub])), [MAY_FAIL, ...l]);
 });
 it('inside a sub-plan, 0x…01 is still the signer', () => {
   // The router calls itself and keeps its lock, so the sender it maps 0x…01 to does not change.
-  const swap = v3(path(DAI, 500, USDC));
-  const swap21 = c.encode(['address', 'uint256', 'uint256', 'bytes', 'bool', 'uint256[]'], [FLAG_ME, 1000n * 10n ** 18n, 990n * 10n ** 6n, path(DAI, 500, USDC), true, []]);
-  for (const [d, to, s] of [[D12, R12, swap], [D20, R20, swap], [D21, R21, swap21]]) {
-    const sub = c.encode(['bytes', 'bytes[]'], ['0x00', [s]]);
+  for (const [d, to] of [[D12, R12], [D20, R20], [D21, R21]]) {
+    const sub = c.encode(['bytes', 'bytes[]'], ['0x00', [v3(path(DAI, 500, USDC), { v21: d === D21 })]]);
     assert.ok(shown(d, tx('0x21', [sub], { to })).includes('Recipient: You'));
   }
 });
@@ -327,7 +400,7 @@ it('a batch transfer shows every recipient', () => {
   assert.ok(l.includes('Send: 7 USDC') && l.includes('Send: 1 DAI') && l.some(isBad('Recipient')));
 });
 it('2.1: a signed route shows the same plan', () => {
-  const v = c.encode(['address', 'uint256', 'uint256', 'bytes', 'bool', 'uint256[]'], [BAD, 1000n * 10n ** 18n, 990n * 10n ** 6n, path(DAI, 500, USDC), true, []]);
+  const v = v3(path(DAI, 500, USDC), { recipient: BAD, v21: true });
   const input = '0x' + 'XXXXXXXX' + strip(c.encode(['bytes', 'bytes[]', 'bytes32', 'bytes32', 'bool', 'bytes32', 'bytes', 'uint256'], ['0x00', [v], '0x' + '11'.repeat(32), '0x' + '22'.repeat(32), true, '0x' + '33'.repeat(32), '0x' + '44'.repeat(65), 1795600000n]));
   const sel = id('executeSigned(bytes,bytes[],bytes32,bytes32,bool,bytes32,bytes,uint256)').slice(2, 10);
   const l = shown(D21, { from: ME, to: R21, value: 0n, input: input.replace('XXXXXXXX', sel) });
@@ -343,11 +416,11 @@ test('a descriptor that breaks one of these rules is found', () => {
   const change = (d, from, to) => { const s = JSON.stringify(d); assert.ok(s.includes(from), from); return problems(JSON.parse(s.replaceAll(from, to))); };
   assert.match(change(D20, '"#.commands.[]"', '"#.commands.[$index]"')[0], /\$index is used/);
   assert.match(change(D20, '"name":"fee","visible":"never"', '"name":"fee"')[0], /fee is neither shown nor hidden/);
-  assert.match(change(D20, '"path":"#.inputs.[]"', '"path":"#.inputs"')[0], /#\.commands\.\[\] is read outside a list/);
+  assert.match(change(DPM, '"path":"~.params.[]"', '"path":"~.params"')[0], /~\.actions\.\[\] is read outside a list/);
   assert.match(change(D20, '"0x01":{"(address recipient', '"0x0000":{"(address recipient')[0], /two keys match the same value/);
   // the entry `first` gets a field that shows it, and keeps its own `visible`
   const twice = JSON.parse(JSON.stringify(D20));
-  for (const f of Object.values(twice.display.formats)) Object.values(f.fields.find((x) => x.switch).switch.cases['0x00'])[0].fields.push({ path: '~.path.first', label: 'Token' });
+  for (const f of Object.values(twice.display.formats)) Object.values(f.fields.find((x) => x.iteration).fields[1].switch.cases['0x00'])[0].fields.push({ path: '~.path.first', label: 'Token' });
   assert.match(problems(twice)[0], /path\.first is shown by a field, and carries its own display/);
 });
 

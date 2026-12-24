@@ -493,6 +493,10 @@
                     "intent": "Receive",
                     "fields": [
                       {
+                        "label": "Take from Pool",
+                        "value": "All available GULD"
+                      },
+                      {
                         "label": "Recipient",
                         "value": "0x3a6D82Fd21c2138cfD9CA98843501397872F4d05"
                       }
@@ -620,6 +624,10 @@
                   "value": {
                     "intent": "Receive",
                     "fields": [
+                      {
+                        "label": "Take from Pool",
+                        "value": "All available ETH"
+                      },
                       {
                         "label": "Recipient",
                         "value": "0x4d420f1d55a34d313F83Cb3a7e8A18A1D82AA2AE"

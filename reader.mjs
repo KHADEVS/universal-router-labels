@@ -156,6 +156,12 @@ function format(f, value, scope, env) {
       if (env.registry) return new Date(Number(value) * 1000).toISOString().slice(0, 19).replace('T', ' ') + 'Z';
       return new Date(Number(value) * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
     case 'unit': return `${units(value, p.decimals)}${p.base}`;
+    case 'enum': {
+      // keys match by value: `true` or 1 for a boolean, and an integer written in any way
+      const names = read(p.$ref, scope), v = p.mask ? value & BigInt(p.mask) : BigInt(value);
+      const number = (x) => BigInt(/^true$/i.test(x) ? 1 : /^false$/i.test(x) ? 0 : x);
+      return names[Object.keys(names).find((x) => number(x) === v)] ?? refuse(`no name for ${v} in ${p.$ref}`);
+    }
     case 'chainId': return env.chain?.(Number(value)) ?? `chain ${value}`;
     default: return String(value);
   }
@@ -169,20 +175,33 @@ function key(value) {
 }
 function show(fields, scope, env, out) {
   for (const f of fields) {
-    // allowed by the draft, not needed by these descriptors, so not read here
-    if ((f.switch || f.interaction || f.format === 'customEncoding') && f.visible !== undefined) refuse('visible on a field of this kind');
-    if (f.format === 'customEncoding') continue; // decoded before the fields, see prepare()
-    if (f.switch) { showSwitch(f, scope, env, out); continue; }
+    if (f.iteration !== undefined) { bundle(f, scope, env, out); continue; }
+    if (f.format === 'customEncoding') { if (f.visible !== undefined) refuse(NOT_READ); continue; } // decoded before the fields, see prepare()
     if (f.interaction) { interaction(f, scope, env, out); continue; }
-    if (f.visible === 'never') continue;
     const value = resolve(f.path, scope);
-    (Array.isArray(value) ? value : [value]).forEach((v, at) => {
-      if (f.visible?.ifNotIn?.some((x) => same(x, v))) return;
-      // hidden, and the call is refused when the value is any other
-      if (f.visible?.mustMatch) { if (!f.visible.mustMatch.some((x) => same(x, v))) refuse(`${f.label} is not ${f.visible.mustMatch.join(' or ')}`); return; }
-      out.push({ label: f.label, value: format(f, v, Array.isArray(value) ? { ...scope, step: { at, of: value.length } } : scope, env) });
-    });
+    if (!Array.isArray(value)) { showValue(f, value, scope, env, out); continue; }
+    const step = (at) => ({ ...scope, step: { at, of: value.length } });
+    if (f.switch && !value.length) read(tagPath(f.switch), step(0)); // nothing to show, and still as many tags as values
+    value.forEach((v, at) => showValue(f, v, step(at), env, out));
   }
+}
+// allowed by the draft, not needed by these descriptors, so not read here
+const NOT_READ = 'visible on a field that is a switch, an interaction or a custom encoding';
+// The value of a field, or one element of the list that its path selects.
+function showValue(f, v, scope, env, out) {
+  if (f.switch) { if (f.visible !== undefined) refuse(NOT_READ); showCase(pick(f.switch, scope), v, f, scope, env, out); return; }
+  if (f.visible === 'never' || f.visible?.ifNotIn?.some((x) => same(x, v))) return;
+  // hidden, and the call is refused when the value is any other
+  if (f.visible?.mustMatch) { if (!f.visible.mustMatch.some((x) => same(x, v))) refuse(`${f.label} is not ${f.visible.mustMatch.join(' or ')}`); return; }
+  out.push({ label: f.label, value: format(f, v, scope, env) });
+}
+// A bundle shows the first element of each of its lists, then the second of each. They must have the same length.
+function bundle(f, scope, env, out) {
+  if (f.iteration !== 'bundled' || f.path !== undefined || f.label !== undefined) refuse('a group of this kind');
+  const lists = f.fields.map((x) => (x.path?.endsWith('.[]') && !x.interaction && x.format !== 'customEncoding' ? resolve(x.path, scope) : refuse('a bundled field of this kind')));
+  const of = lists[0].length;
+  lists.forEach((l, k) => { if (l.length !== of) refuse(`${f.fields[k].path} has ${l.length} elements, ${of} expected`); });
+  for (let at = 0; at < of; at++) f.fields.forEach((x, k) => showValue(x, lists[k][at], { ...scope, step: { at, of } }, env, out));
 }
 // customEncoding fields replace the raw bytes they describe, so that paths can go through them.
 function prepare(fields, root) {
@@ -210,10 +229,11 @@ function pick(sw, scope) {
   if (c === undefined || c === 'reject') refuse('no case for ' + v + ' in ' + path);
   return c;
 }
-// What a case does with its payload: decode it as a tuple and show the case's fields, show it with a format, or
-// show it with the descriptor of the contract it calls. A tuple case without an intent adds its fields where the
-// switch is. Paths in the params of a format case resolve where the switch is: such a case decodes nothing.
+// What a case does with its payload: decode it as a tuple and show the case's fields, show it with a format, show it
+// with the descriptor of the contract it calls, or choose again with a second switch. A tuple case without an intent
+// adds its fields where the switch is. The other cases decode nothing: their paths resolve where the switch is.
 function showCase(c, payload, f, scope, env, out) {
+  if (c.switch) { showCase(pick(c.switch, scope), payload, f, scope, env, out); return; }
   if (c.format === 'calldata') { out.push({ ...embedded(c.params, payload, scope, env), group: f.label }); return; }
   if (c.format) { out.push({ label: f.label, value: format({ ...f, ...c }, payload, scope, env) }); return; }
   const [signature, spec] = Object.entries(c)[0];
@@ -223,13 +243,6 @@ function showCase(c, payload, f, scope, env, out) {
   if (spec.intent === undefined) { show(spec.fields, inner, env, out); return; }
   const step = []; show(spec.fields, inner, env, step);
   out.push({ label: spec.intent, group: f.label, steps: step });
-}
-function showSwitch(f, scope, env, out) {
-  const value = resolve(f.path, scope);
-  if (!f.path.endsWith('.[]')) { showCase(pick(f.switch, scope), value, f, scope, env, out); return; }
-  const inner = (at) => ({ ...scope, step: { at, of: value.length } });
-  if (!value.length) read(tagPath(f.switch), inner(0)); // nothing to show, and still as many tags as inputs
-  value.forEach((payload, at) => showCase(pick(f.switch, inner(at)), payload, f, inner(at), env, out));
 }
 
 const MAX_DEPTH = 4;
@@ -246,7 +259,8 @@ function embedded(params, payload, scope, env) {
   const descriptor = env.descriptor?.(callee);
   if (!descriptor) refuse('no descriptor for the contract called, ' + callee);
   if ((scope.depth ?? 0) >= MAX_DEPTH) refuse('calls nested too deep');
-  // the router is the caller, and sends no value of its own with these calls
+  // The router is the caller. With command 0x14 it also sends all the ETH it holds, which is in no argument: the
+  // descriptor of the v4 position manager shows no value, so none is given here.
   const r = render(descriptor, { from: scope.tx.to, to: callee, value: 0n, input: payload }, env, { names: scope.names, depth: (scope.depth ?? 0) + 1 });
   return { label: r.intent, steps: r.fields };
 }
@@ -255,6 +269,7 @@ function embedded(params, payload, scope, env) {
 // looked up in the same descriptor, and the arguments are the decoded values, not bytes.
 function interaction(f, scope, env, out) {
   const i = f.interaction;
+  if (f.visible !== undefined) refuse(NOT_READ);
   if (f.path?.includes('.[]')) refuse('one interaction for each element'); // not needed here either
   onlyCall(i);
   const to = i.callee ?? read(i.calleePath, scope);

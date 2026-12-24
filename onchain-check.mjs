@@ -26,6 +26,7 @@ const TO = { V2: '0x66a9893cc07d91d95644aedd05d03f95e1dba8af', V2_1_1: '0x4c82d1
 // raw units and addresses instead of symbols, so that the values can be compared
 const env = { native: { symbol: 'native', decimals: 0 }, token: (a) => ({ symbol: a, decimals: 0 }) };
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const NO_LIMIT = (1n << 256n) - 1n, number = (x) => (/^\d+$/.test(x) ? BigInt(x) : undefined);
 
 const sample = JSON.parse(fs.readFileSync(process.argv[2])); const hashes = new Set(JSON.parse(fs.readFileSync(process.argv[3])));
 const list = sample.txs.filter((t) => hashes.has(t.hash));
@@ -45,8 +46,9 @@ async function worker() {
     const rows = r.fields.flatMap((x) => (x.steps ? x.steps.flatMap((s) => s.steps ?? [s]) : [x]));
     const send = {}; // the most the labels allow, per token
     for (const x of rows) if (['Send', 'Maximum to Send', 'Pay Pool'].includes(x.label)) {
-      const m = x.value.match(/^(\d+) (0x\w+)$/); if (m) send[m[2]] = (send[m[2]] ?? 0n) + BigInt(m[1]);
-      else if (/^Entire router balance (0x\w+)$/.test(x.value)) send[x.value.split(' ').at(-1)] ??= 0n;
+      const m = x.value.match(/^(.+) (0x\w+)$/); if (!m) continue; // the native currency is not in the logs
+      if (number(m[1]) !== undefined || m[1] === 'Unlimited') send[m[2]] = (send[m[2]] ?? 0n) + (number(m[1]) ?? NO_LIMIT);
+      else send[m[2]] ??= 0n; // an amount said in words: another step has to account for it
     }
     for (const [tok, f] of Object.entries(flow)) if (f.out > f.in) {
       n.sendChecked++;
@@ -57,11 +59,11 @@ async function worker() {
     const swaps = leaf.filter((x) => x.label === 'Swap' && x.steps);
     const wraps = r.fields.some((x) => x.label === 'Wrap' || x.label === 'Unwrap');
     if (swaps.length === 1 && !wraps) {
-      const get = (...labels) => swaps[0].steps.find((x) => labels.includes(x.label))?.value.match(/^(\d+|Entire router balance) (\S+)$/);
+      const get = (...labels) => swaps[0].steps.find((x) => labels.includes(x.label))?.value.match(/^(.+) (\S+)$/);
       const out = get('Send', 'Maximum to Send'), inn = get('Minimum Output', 'Receive');
-      if (out && out[2] !== 'native') { n.strictSend = (n.strictSend ?? 0) + 1; const f = flow[out[2]]; if (!f || f.out - f.in <= 0n || (/^\d/.test(out[1]) && BigInt(out[1]) > 0n && f.out - f.in > BigInt(out[1]))) bad.push(['strict send', t.hash, out[2], f ? String(f.out - f.in) : 'no movement', out[1]]); }
+      if (out && out[2] !== 'native') { n.strictSend = (n.strictSend ?? 0) + 1; const f = flow[out[2]]; if (!f || f.out - f.in <= 0n || f.out - f.in > (number(out[1]) ?? NO_LIMIT)) bad.push(['strict send', t.hash, out[2], f ? String(f.out - f.in) : 'no movement', out[1]]); }
       const toOther = rows.some((x) => x.label === 'Recipient' && x.value !== 'You');
-      if (inn && inn[2] !== 'native' && !toOther) { n.strictReceive = (n.strictReceive ?? 0) + 1; const f = flow[inn[2]]; if (!f || f.in <= 0n || f.in < BigInt(inn[1])) bad.push(['strict receive', t.hash, inn[2], f ? String(f.in) : 'no movement', inn[1]]); }
+      if (inn && inn[2] !== 'native' && !toOther) { n.strictReceive = (n.strictReceive ?? 0) + 1; const f = flow[inn[2]]; if (!f || f.in <= 0n || f.in < (number(inn[1]) ?? 0n)) bad.push(['strict receive', t.hash, inn[2], f ? String(f.in) : 'no movement', inn[1]]); }
     }
     // the last minimum of each token whose output goes to the signer
     const recips = rows.filter((x) => x.label === 'Recipient').map((x) => x.value); if (recips.some((x) => x !== 'You' && x !== 'Uniswap router')) continue;
