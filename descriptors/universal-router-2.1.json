@@ -184,19 +184,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -273,7 +285,7 @@
                           },
                           {
                             "path": "~.amountOut",
-                            "label": "Receive",
+                            "label": "Exact Output",
                             "format": "tokenAmount",
                             "params": {
                               "tokenPath": "~.path.first",
@@ -283,19 +295,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -327,19 +351,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -351,7 +387,7 @@
                         "fields": [
                           {
                             "path": "~.amountMinimum",
-                            "label": "Collect at Least",
+                            "label": "Collect All, at Least",
                             "format": "tokenAmount",
                             "params": {
                               "tokenPath": "~.token",
@@ -361,19 +397,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -397,19 +445,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -430,31 +490,44 @@
                             }
                           },
                           {
-                            "path": "~.token",
-                            "label": "Fee Token",
-                            "format": "addressName",
+                            "value": 0,
+                            "label": "Fee Taken from",
+                            "format": "tokenAmount",
                             "params": {
-                              "types": [
-                                "token"
-                              ]
+                              "tokenPath": "~.token",
+                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                              "threshold": "0x00",
+                              "message": "Entire router balance"
                             }
                           },
                           {
                             "path": "~.recipient",
                             "label": "Fee Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -523,19 +596,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -568,7 +653,7 @@
                           },
                           {
                             "path": "~.amountOut",
-                            "label": "Receive",
+                            "label": "Target Output",
                             "format": "tokenAmount",
                             "params": {
                               "tokenPath": "~.path.[-1]",
@@ -578,19 +663,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -629,15 +726,34 @@
                               "types": [
                                 "eoa",
                                 "contract"
+                              ],
+                              "sources": [
+                                "local",
+                                "ens"
                               ]
                             }
                           },
                           {
                             "path": "~.permit.details.expiration",
                             "label": "Approval Expires",
-                            "format": "date",
-                            "params": {
-                              "encoding": "timestamp"
+                            "switch": {
+                              "expression": {
+                                "path": "~.permit.details.expiration"
+                              },
+                              "cases": {
+                                "0x00": {
+                                  "label": "After this block"
+                                },
+                                "0xffffffffffff": {
+                                  "label": "Never"
+                                },
+                                "$default": {
+                                  "format": "date",
+                                  "params": {
+                                    "encoding": "timestamp"
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -661,19 +777,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -685,25 +813,37 @@
                         "fields": [
                           {
                             "path": "~.amountMinimum",
-                            "label": "Minimum to Receive",
+                            "label": "Unwrap All, at Least",
                             "format": "amount"
                           },
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -730,6 +870,10 @@
                               "types": [
                                 "eoa",
                                 "contract"
+                              ],
+                              "sources": [
+                                "local",
+                                "ens"
                               ]
                             }
                           }
@@ -969,7 +1113,7 @@
                                       },
                                       {
                                         "path": "~.swap.amountOut",
-                                        "label": "Receive",
+                                        "label": "Target Output",
                                         "switch": {
                                           "expression": {
                                             "path": "~.swap.amountOut"
@@ -1073,7 +1217,7 @@
                                       },
                                       {
                                         "path": "~.swap.amountOut",
-                                        "label": "Receive",
+                                        "label": "Target Output",
                                         "switch": {
                                           "expression": {
                                             "path": "~.swap.amountOut"
@@ -1210,7 +1354,7 @@
                                 },
                                 "0x0e": {
                                   "(address currency,address recipient,uint256 amount)": {
-                                    "intent": "Receive",
+                                    "intent": "Take",
                                     "fields": [
                                       {
                                         "path": "~.amount",
@@ -1242,19 +1386,31 @@
                                       {
                                         "path": "~.recipient",
                                         "label": "Recipient",
-                                        "format": "addressName",
-                                        "params": {
-                                          "types": [
-                                            "eoa",
-                                            "contract"
-                                          ],
-                                          "sources": [
-                                            "local",
-                                            "ens"
-                                          ],
-                                          "senderAddress": [
-                                            "0x0000000000000000000000000000000000000001"
-                                          ]
+                                        "switch": {
+                                          "expression": {
+                                            "path": "~.recipient"
+                                          },
+                                          "cases": {
+                                            "0x02": {
+                                              "label": "Uniswap router"
+                                            },
+                                            "$default": {
+                                              "format": "addressName",
+                                              "params": {
+                                                "types": [
+                                                  "eoa",
+                                                  "contract"
+                                                ],
+                                                "sources": [
+                                                  "local",
+                                                  "ens"
+                                                ],
+                                                "senderAddress": [
+                                                  "0x0000000000000000000000000000000000000001"
+                                                ]
+                                              }
+                                            }
+                                          }
                                         }
                                       }
                                     ]
@@ -1291,31 +1447,44 @@
                                         }
                                       },
                                       {
-                                        "path": "~.currency",
-                                        "label": "Fee Token",
-                                        "format": "addressName",
+                                        "value": 0,
+                                        "label": "Fee Taken from",
+                                        "format": "tokenAmount",
                                         "params": {
-                                          "types": [
-                                            "token"
-                                          ]
+                                          "tokenPath": "~.currency",
+                                          "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                          "threshold": "0x00",
+                                          "message": "All available"
                                         }
                                       },
                                       {
                                         "path": "~.recipient",
                                         "label": "Fee Recipient",
-                                        "format": "addressName",
-                                        "params": {
-                                          "types": [
-                                            "eoa",
-                                            "contract"
-                                          ],
-                                          "sources": [
-                                            "local",
-                                            "ens"
-                                          ],
-                                          "senderAddress": [
-                                            "0x0000000000000000000000000000000000000001"
-                                          ]
+                                        "switch": {
+                                          "expression": {
+                                            "path": "~.recipient"
+                                          },
+                                          "cases": {
+                                            "0x02": {
+                                              "label": "Uniswap router"
+                                            },
+                                            "$default": {
+                                              "format": "addressName",
+                                              "params": {
+                                                "types": [
+                                                  "eoa",
+                                                  "contract"
+                                                ],
+                                                "sources": [
+                                                  "local",
+                                                  "ens"
+                                                ],
+                                                "senderAddress": [
+                                                  "0x0000000000000000000000000000000000000001"
+                                                ]
+                                              }
+                                            }
+                                          }
                                         }
                                       }
                                     ]
@@ -1333,15 +1502,43 @@
                         "intent": "Approve",
                         "fields": [
                           {
-                            "path": "~.permit.details.[].amount",
-                            "label": "Allow Spending",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.permit.details.[].token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
-                              "message": "Unlimited"
-                            }
+                            "path": "~.permit.details.[]",
+                            "fields": [
+                              {
+                                "path": "amount",
+                                "label": "Allow Spending",
+                                "format": "tokenAmount",
+                                "params": {
+                                  "tokenPath": "token",
+                                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                  "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
+                                  "message": "Unlimited"
+                                }
+                              },
+                              {
+                                "path": "expiration",
+                                "label": "Approval Expires",
+                                "switch": {
+                                  "expression": {
+                                    "path": "expiration"
+                                  },
+                                  "cases": {
+                                    "0x00": {
+                                      "label": "After this block"
+                                    },
+                                    "0xffffffffffff": {
+                                      "label": "Never"
+                                    },
+                                    "$default": {
+                                      "format": "date",
+                                      "params": {
+                                        "encoding": "timestamp"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
                           },
                           {
                             "path": "~.permit.spender",
@@ -1351,15 +1548,11 @@
                               "types": [
                                 "eoa",
                                 "contract"
+                              ],
+                              "sources": [
+                                "local",
+                                "ens"
                               ]
-                            }
-                          },
-                          {
-                            "path": "~.permit.details.[].expiration",
-                            "label": "Approval Expires",
-                            "format": "date",
-                            "params": {
-                              "encoding": "timestamp"
                             }
                           }
                         ]
@@ -1370,31 +1563,33 @@
                         "intent": "Send",
                         "fields": [
                           {
-                            "path": "~.transfers.[].amount",
-                            "label": "Send",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.transfers.[].token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.transfers.[].to",
-                            "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
-                            }
+                            "path": "~.transfers.[]",
+                            "fields": [
+                              {
+                                "path": "amount",
+                                "label": "Send",
+                                "format": "tokenAmount",
+                                "params": {
+                                  "tokenPath": "token",
+                                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                                }
+                              },
+                              {
+                                "path": "to",
+                                "label": "Recipient",
+                                "format": "addressName",
+                                "params": {
+                                  "types": [
+                                    "eoa",
+                                    "contract"
+                                  ],
+                                  "sources": [
+                                    "local",
+                                    "ens"
+                                  ]
+                                }
+                              }
+                            ]
                           }
                         ]
                       }
@@ -1406,21 +1601,45 @@
                           {
                             "path": "~.poolKey.currency0",
                             "label": "Token",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "token"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.poolKey.currency0"
+                              },
+                              "cases": {
+                                "0x00": {
+                                  "label": "Native currency"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "token"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
                             "path": "~.poolKey.currency1",
                             "label": "Token",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "token"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.poolKey.currency1"
+                              },
+                              "cases": {
+                                "0x00": {
+                                  "label": "Native currency"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "token"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -1501,31 +1720,44 @@
                             }
                           },
                           {
-                            "path": "~.token",
-                            "label": "Fee Token",
-                            "format": "addressName",
+                            "value": 0,
+                            "label": "Fee Taken from",
+                            "format": "tokenAmount",
                             "params": {
-                              "types": [
-                                "token"
-                              ]
+                              "tokenPath": "~.token",
+                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                              "threshold": "0x00",
+                              "message": "Entire router balance"
                             }
                           },
                           {
                             "path": "~.recipient",
                             "label": "Fee Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -1565,7 +1797,7 @@
                           },
                           {
                             "path": "~.deposit.outputAmount",
-                            "label": "Receive on Destination",
+                            "label": "Output on Destination",
                             "switch": {
                               "expression": {
                                 "path": "~.deposit.outputToken"
@@ -1804,19 +2036,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -1893,7 +2137,7 @@
                           },
                           {
                             "path": "~.amountOut",
-                            "label": "Receive",
+                            "label": "Exact Output",
                             "format": "tokenAmount",
                             "params": {
                               "tokenPath": "~.path.first",
@@ -1903,19 +2147,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -1947,19 +2203,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -1971,7 +2239,7 @@
                         "fields": [
                           {
                             "path": "~.amountMinimum",
-                            "label": "Collect at Least",
+                            "label": "Collect All, at Least",
                             "format": "tokenAmount",
                             "params": {
                               "tokenPath": "~.token",
@@ -1981,19 +2249,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -2017,19 +2297,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -2050,31 +2342,44 @@
                             }
                           },
                           {
-                            "path": "~.token",
-                            "label": "Fee Token",
-                            "format": "addressName",
+                            "value": 0,
+                            "label": "Fee Taken from",
+                            "format": "tokenAmount",
                             "params": {
-                              "types": [
-                                "token"
-                              ]
+                              "tokenPath": "~.token",
+                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                              "threshold": "0x00",
+                              "message": "Entire router balance"
                             }
                           },
                           {
                             "path": "~.recipient",
                             "label": "Fee Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -2143,19 +2448,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -2188,7 +2505,7 @@
                           },
                           {
                             "path": "~.amountOut",
-                            "label": "Receive",
+                            "label": "Target Output",
                             "format": "tokenAmount",
                             "params": {
                               "tokenPath": "~.path.[-1]",
@@ -2198,19 +2515,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -2249,15 +2578,34 @@
                               "types": [
                                 "eoa",
                                 "contract"
+                              ],
+                              "sources": [
+                                "local",
+                                "ens"
                               ]
                             }
                           },
                           {
                             "path": "~.permit.details.expiration",
                             "label": "Approval Expires",
-                            "format": "date",
-                            "params": {
-                              "encoding": "timestamp"
+                            "switch": {
+                              "expression": {
+                                "path": "~.permit.details.expiration"
+                              },
+                              "cases": {
+                                "0x00": {
+                                  "label": "After this block"
+                                },
+                                "0xffffffffffff": {
+                                  "label": "Never"
+                                },
+                                "$default": {
+                                  "format": "date",
+                                  "params": {
+                                    "encoding": "timestamp"
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -2281,19 +2629,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -2305,25 +2665,37 @@
                         "fields": [
                           {
                             "path": "~.amountMinimum",
-                            "label": "Minimum to Receive",
+                            "label": "Unwrap All, at Least",
                             "format": "amount"
                           },
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -2350,6 +2722,10 @@
                               "types": [
                                 "eoa",
                                 "contract"
+                              ],
+                              "sources": [
+                                "local",
+                                "ens"
                               ]
                             }
                           }
@@ -2589,7 +2965,7 @@
                                       },
                                       {
                                         "path": "~.swap.amountOut",
-                                        "label": "Receive",
+                                        "label": "Target Output",
                                         "switch": {
                                           "expression": {
                                             "path": "~.swap.amountOut"
@@ -2693,7 +3069,7 @@
                                       },
                                       {
                                         "path": "~.swap.amountOut",
-                                        "label": "Receive",
+                                        "label": "Target Output",
                                         "switch": {
                                           "expression": {
                                             "path": "~.swap.amountOut"
@@ -2830,7 +3206,7 @@
                                 },
                                 "0x0e": {
                                   "(address currency,address recipient,uint256 amount)": {
-                                    "intent": "Receive",
+                                    "intent": "Take",
                                     "fields": [
                                       {
                                         "path": "~.amount",
@@ -2862,19 +3238,31 @@
                                       {
                                         "path": "~.recipient",
                                         "label": "Recipient",
-                                        "format": "addressName",
-                                        "params": {
-                                          "types": [
-                                            "eoa",
-                                            "contract"
-                                          ],
-                                          "sources": [
-                                            "local",
-                                            "ens"
-                                          ],
-                                          "senderAddress": [
-                                            "0x0000000000000000000000000000000000000001"
-                                          ]
+                                        "switch": {
+                                          "expression": {
+                                            "path": "~.recipient"
+                                          },
+                                          "cases": {
+                                            "0x02": {
+                                              "label": "Uniswap router"
+                                            },
+                                            "$default": {
+                                              "format": "addressName",
+                                              "params": {
+                                                "types": [
+                                                  "eoa",
+                                                  "contract"
+                                                ],
+                                                "sources": [
+                                                  "local",
+                                                  "ens"
+                                                ],
+                                                "senderAddress": [
+                                                  "0x0000000000000000000000000000000000000001"
+                                                ]
+                                              }
+                                            }
+                                          }
                                         }
                                       }
                                     ]
@@ -2911,31 +3299,44 @@
                                         }
                                       },
                                       {
-                                        "path": "~.currency",
-                                        "label": "Fee Token",
-                                        "format": "addressName",
+                                        "value": 0,
+                                        "label": "Fee Taken from",
+                                        "format": "tokenAmount",
                                         "params": {
-                                          "types": [
-                                            "token"
-                                          ]
+                                          "tokenPath": "~.currency",
+                                          "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                          "threshold": "0x00",
+                                          "message": "All available"
                                         }
                                       },
                                       {
                                         "path": "~.recipient",
                                         "label": "Fee Recipient",
-                                        "format": "addressName",
-                                        "params": {
-                                          "types": [
-                                            "eoa",
-                                            "contract"
-                                          ],
-                                          "sources": [
-                                            "local",
-                                            "ens"
-                                          ],
-                                          "senderAddress": [
-                                            "0x0000000000000000000000000000000000000001"
-                                          ]
+                                        "switch": {
+                                          "expression": {
+                                            "path": "~.recipient"
+                                          },
+                                          "cases": {
+                                            "0x02": {
+                                              "label": "Uniswap router"
+                                            },
+                                            "$default": {
+                                              "format": "addressName",
+                                              "params": {
+                                                "types": [
+                                                  "eoa",
+                                                  "contract"
+                                                ],
+                                                "sources": [
+                                                  "local",
+                                                  "ens"
+                                                ],
+                                                "senderAddress": [
+                                                  "0x0000000000000000000000000000000000000001"
+                                                ]
+                                              }
+                                            }
+                                          }
                                         }
                                       }
                                     ]
@@ -2953,15 +3354,43 @@
                         "intent": "Approve",
                         "fields": [
                           {
-                            "path": "~.permit.details.[].amount",
-                            "label": "Allow Spending",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.permit.details.[].token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
-                              "message": "Unlimited"
-                            }
+                            "path": "~.permit.details.[]",
+                            "fields": [
+                              {
+                                "path": "amount",
+                                "label": "Allow Spending",
+                                "format": "tokenAmount",
+                                "params": {
+                                  "tokenPath": "token",
+                                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                  "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
+                                  "message": "Unlimited"
+                                }
+                              },
+                              {
+                                "path": "expiration",
+                                "label": "Approval Expires",
+                                "switch": {
+                                  "expression": {
+                                    "path": "expiration"
+                                  },
+                                  "cases": {
+                                    "0x00": {
+                                      "label": "After this block"
+                                    },
+                                    "0xffffffffffff": {
+                                      "label": "Never"
+                                    },
+                                    "$default": {
+                                      "format": "date",
+                                      "params": {
+                                        "encoding": "timestamp"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
                           },
                           {
                             "path": "~.permit.spender",
@@ -2971,15 +3400,11 @@
                               "types": [
                                 "eoa",
                                 "contract"
+                              ],
+                              "sources": [
+                                "local",
+                                "ens"
                               ]
-                            }
-                          },
-                          {
-                            "path": "~.permit.details.[].expiration",
-                            "label": "Approval Expires",
-                            "format": "date",
-                            "params": {
-                              "encoding": "timestamp"
                             }
                           }
                         ]
@@ -2990,31 +3415,33 @@
                         "intent": "Send",
                         "fields": [
                           {
-                            "path": "~.transfers.[].amount",
-                            "label": "Send",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.transfers.[].token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.transfers.[].to",
-                            "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
-                            }
+                            "path": "~.transfers.[]",
+                            "fields": [
+                              {
+                                "path": "amount",
+                                "label": "Send",
+                                "format": "tokenAmount",
+                                "params": {
+                                  "tokenPath": "token",
+                                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                                }
+                              },
+                              {
+                                "path": "to",
+                                "label": "Recipient",
+                                "format": "addressName",
+                                "params": {
+                                  "types": [
+                                    "eoa",
+                                    "contract"
+                                  ],
+                                  "sources": [
+                                    "local",
+                                    "ens"
+                                  ]
+                                }
+                              }
+                            ]
                           }
                         ]
                       }
@@ -3026,21 +3453,45 @@
                           {
                             "path": "~.poolKey.currency0",
                             "label": "Token",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "token"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.poolKey.currency0"
+                              },
+                              "cases": {
+                                "0x00": {
+                                  "label": "Native currency"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "token"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
                             "path": "~.poolKey.currency1",
                             "label": "Token",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "token"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.poolKey.currency1"
+                              },
+                              "cases": {
+                                "0x00": {
+                                  "label": "Native currency"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "token"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -3121,31 +3572,44 @@
                             }
                           },
                           {
-                            "path": "~.token",
-                            "label": "Fee Token",
-                            "format": "addressName",
+                            "value": 0,
+                            "label": "Fee Taken from",
+                            "format": "tokenAmount",
                             "params": {
-                              "types": [
-                                "token"
-                              ]
+                              "tokenPath": "~.token",
+                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                              "threshold": "0x00",
+                              "message": "Entire router balance"
                             }
                           },
                           {
                             "path": "~.recipient",
                             "label": "Fee Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -3185,7 +3649,7 @@
                           },
                           {
                             "path": "~.deposit.outputAmount",
-                            "label": "Receive on Destination",
+                            "label": "Output on Destination",
                             "switch": {
                               "expression": {
                                 "path": "~.deposit.outputToken"
@@ -3416,19 +3880,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -3505,7 +3981,7 @@
                           },
                           {
                             "path": "~.amountOut",
-                            "label": "Receive",
+                            "label": "Exact Output",
                             "format": "tokenAmount",
                             "params": {
                               "tokenPath": "~.path.first",
@@ -3515,19 +3991,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -3559,19 +4047,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -3583,7 +4083,7 @@
                         "fields": [
                           {
                             "path": "~.amountMinimum",
-                            "label": "Collect at Least",
+                            "label": "Collect All, at Least",
                             "format": "tokenAmount",
                             "params": {
                               "tokenPath": "~.token",
@@ -3593,19 +4093,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -3629,19 +4141,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -3662,31 +4186,44 @@
                             }
                           },
                           {
-                            "path": "~.token",
-                            "label": "Fee Token",
-                            "format": "addressName",
+                            "value": 0,
+                            "label": "Fee Taken from",
+                            "format": "tokenAmount",
                             "params": {
-                              "types": [
-                                "token"
-                              ]
+                              "tokenPath": "~.token",
+                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                              "threshold": "0x00",
+                              "message": "Entire router balance"
                             }
                           },
                           {
                             "path": "~.recipient",
                             "label": "Fee Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -3755,19 +4292,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -3800,7 +4349,7 @@
                           },
                           {
                             "path": "~.amountOut",
-                            "label": "Receive",
+                            "label": "Target Output",
                             "format": "tokenAmount",
                             "params": {
                               "tokenPath": "~.path.[-1]",
@@ -3810,19 +4359,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -3861,15 +4422,34 @@
                               "types": [
                                 "eoa",
                                 "contract"
+                              ],
+                              "sources": [
+                                "local",
+                                "ens"
                               ]
                             }
                           },
                           {
                             "path": "~.permit.details.expiration",
                             "label": "Approval Expires",
-                            "format": "date",
-                            "params": {
-                              "encoding": "timestamp"
+                            "switch": {
+                              "expression": {
+                                "path": "~.permit.details.expiration"
+                              },
+                              "cases": {
+                                "0x00": {
+                                  "label": "After this block"
+                                },
+                                "0xffffffffffff": {
+                                  "label": "Never"
+                                },
+                                "$default": {
+                                  "format": "date",
+                                  "params": {
+                                    "encoding": "timestamp"
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -3893,19 +4473,31 @@
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -3917,25 +4509,37 @@
                         "fields": [
                           {
                             "path": "~.amountMinimum",
-                            "label": "Minimum to Receive",
+                            "label": "Unwrap All, at Least",
                             "format": "amount"
                           },
                           {
                             "path": "~.recipient",
                             "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -3962,6 +4566,10 @@
                               "types": [
                                 "eoa",
                                 "contract"
+                              ],
+                              "sources": [
+                                "local",
+                                "ens"
                               ]
                             }
                           }
@@ -4201,7 +4809,7 @@
                                       },
                                       {
                                         "path": "~.swap.amountOut",
-                                        "label": "Receive",
+                                        "label": "Target Output",
                                         "switch": {
                                           "expression": {
                                             "path": "~.swap.amountOut"
@@ -4305,7 +4913,7 @@
                                       },
                                       {
                                         "path": "~.swap.amountOut",
-                                        "label": "Receive",
+                                        "label": "Target Output",
                                         "switch": {
                                           "expression": {
                                             "path": "~.swap.amountOut"
@@ -4442,7 +5050,7 @@
                                 },
                                 "0x0e": {
                                   "(address currency,address recipient,uint256 amount)": {
-                                    "intent": "Receive",
+                                    "intent": "Take",
                                     "fields": [
                                       {
                                         "path": "~.amount",
@@ -4474,19 +5082,31 @@
                                       {
                                         "path": "~.recipient",
                                         "label": "Recipient",
-                                        "format": "addressName",
-                                        "params": {
-                                          "types": [
-                                            "eoa",
-                                            "contract"
-                                          ],
-                                          "sources": [
-                                            "local",
-                                            "ens"
-                                          ],
-                                          "senderAddress": [
-                                            "0x0000000000000000000000000000000000000001"
-                                          ]
+                                        "switch": {
+                                          "expression": {
+                                            "path": "~.recipient"
+                                          },
+                                          "cases": {
+                                            "0x02": {
+                                              "label": "Uniswap router"
+                                            },
+                                            "$default": {
+                                              "format": "addressName",
+                                              "params": {
+                                                "types": [
+                                                  "eoa",
+                                                  "contract"
+                                                ],
+                                                "sources": [
+                                                  "local",
+                                                  "ens"
+                                                ],
+                                                "senderAddress": [
+                                                  "0x0000000000000000000000000000000000000001"
+                                                ]
+                                              }
+                                            }
+                                          }
                                         }
                                       }
                                     ]
@@ -4523,31 +5143,44 @@
                                         }
                                       },
                                       {
-                                        "path": "~.currency",
-                                        "label": "Fee Token",
-                                        "format": "addressName",
+                                        "value": 0,
+                                        "label": "Fee Taken from",
+                                        "format": "tokenAmount",
                                         "params": {
-                                          "types": [
-                                            "token"
-                                          ]
+                                          "tokenPath": "~.currency",
+                                          "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                          "threshold": "0x00",
+                                          "message": "All available"
                                         }
                                       },
                                       {
                                         "path": "~.recipient",
                                         "label": "Fee Recipient",
-                                        "format": "addressName",
-                                        "params": {
-                                          "types": [
-                                            "eoa",
-                                            "contract"
-                                          ],
-                                          "sources": [
-                                            "local",
-                                            "ens"
-                                          ],
-                                          "senderAddress": [
-                                            "0x0000000000000000000000000000000000000001"
-                                          ]
+                                        "switch": {
+                                          "expression": {
+                                            "path": "~.recipient"
+                                          },
+                                          "cases": {
+                                            "0x02": {
+                                              "label": "Uniswap router"
+                                            },
+                                            "$default": {
+                                              "format": "addressName",
+                                              "params": {
+                                                "types": [
+                                                  "eoa",
+                                                  "contract"
+                                                ],
+                                                "sources": [
+                                                  "local",
+                                                  "ens"
+                                                ],
+                                                "senderAddress": [
+                                                  "0x0000000000000000000000000000000000000001"
+                                                ]
+                                              }
+                                            }
+                                          }
                                         }
                                       }
                                     ]
@@ -4565,15 +5198,43 @@
                         "intent": "Approve",
                         "fields": [
                           {
-                            "path": "~.permit.details.[].amount",
-                            "label": "Allow Spending",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.permit.details.[].token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
-                              "message": "Unlimited"
-                            }
+                            "path": "~.permit.details.[]",
+                            "fields": [
+                              {
+                                "path": "amount",
+                                "label": "Allow Spending",
+                                "format": "tokenAmount",
+                                "params": {
+                                  "tokenPath": "token",
+                                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                  "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
+                                  "message": "Unlimited"
+                                }
+                              },
+                              {
+                                "path": "expiration",
+                                "label": "Approval Expires",
+                                "switch": {
+                                  "expression": {
+                                    "path": "expiration"
+                                  },
+                                  "cases": {
+                                    "0x00": {
+                                      "label": "After this block"
+                                    },
+                                    "0xffffffffffff": {
+                                      "label": "Never"
+                                    },
+                                    "$default": {
+                                      "format": "date",
+                                      "params": {
+                                        "encoding": "timestamp"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
                           },
                           {
                             "path": "~.permit.spender",
@@ -4583,15 +5244,11 @@
                               "types": [
                                 "eoa",
                                 "contract"
+                              ],
+                              "sources": [
+                                "local",
+                                "ens"
                               ]
-                            }
-                          },
-                          {
-                            "path": "~.permit.details.[].expiration",
-                            "label": "Approval Expires",
-                            "format": "date",
-                            "params": {
-                              "encoding": "timestamp"
                             }
                           }
                         ]
@@ -4602,31 +5259,33 @@
                         "intent": "Send",
                         "fields": [
                           {
-                            "path": "~.transfers.[].amount",
-                            "label": "Send",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.transfers.[].token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.transfers.[].to",
-                            "label": "Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
-                            }
+                            "path": "~.transfers.[]",
+                            "fields": [
+                              {
+                                "path": "amount",
+                                "label": "Send",
+                                "format": "tokenAmount",
+                                "params": {
+                                  "tokenPath": "token",
+                                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                                }
+                              },
+                              {
+                                "path": "to",
+                                "label": "Recipient",
+                                "format": "addressName",
+                                "params": {
+                                  "types": [
+                                    "eoa",
+                                    "contract"
+                                  ],
+                                  "sources": [
+                                    "local",
+                                    "ens"
+                                  ]
+                                }
+                              }
+                            ]
                           }
                         ]
                       }
@@ -4638,21 +5297,45 @@
                           {
                             "path": "~.poolKey.currency0",
                             "label": "Token",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "token"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.poolKey.currency0"
+                              },
+                              "cases": {
+                                "0x00": {
+                                  "label": "Native currency"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "token"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
                             "path": "~.poolKey.currency1",
                             "label": "Token",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "token"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.poolKey.currency1"
+                              },
+                              "cases": {
+                                "0x00": {
+                                  "label": "Native currency"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "token"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           },
                           {
@@ -4733,31 +5416,44 @@
                             }
                           },
                           {
-                            "path": "~.token",
-                            "label": "Fee Token",
-                            "format": "addressName",
+                            "value": 0,
+                            "label": "Fee Taken from",
+                            "format": "tokenAmount",
                             "params": {
-                              "types": [
-                                "token"
-                              ]
+                              "tokenPath": "~.token",
+                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                              "threshold": "0x00",
+                              "message": "Entire router balance"
                             }
                           },
                           {
                             "path": "~.recipient",
                             "label": "Fee Recipient",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ],
-                              "senderAddress": [
-                                "0x0000000000000000000000000000000000000001"
-                              ]
+                            "switch": {
+                              "expression": {
+                                "path": "~.recipient"
+                              },
+                              "cases": {
+                                "0x02": {
+                                  "label": "Uniswap router"
+                                },
+                                "$default": {
+                                  "format": "addressName",
+                                  "params": {
+                                    "types": [
+                                      "eoa",
+                                      "contract"
+                                    ],
+                                    "sources": [
+                                      "local",
+                                      "ens"
+                                    ],
+                                    "senderAddress": [
+                                      "0x0000000000000000000000000000000000000001"
+                                    ]
+                                  }
+                                }
+                              }
                             }
                           }
                         ]
@@ -4797,7 +5493,7 @@
                           },
                           {
                             "path": "~.deposit.outputAmount",
-                            "label": "Receive on Destination",
+                            "label": "Output on Destination",
                             "switch": {
                               "expression": {
                                 "path": "~.deposit.outputToken"

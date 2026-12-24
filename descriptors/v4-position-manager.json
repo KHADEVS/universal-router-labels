@@ -25,6 +25,16 @@
         "intent": "Manage liquidity",
         "fields": [
           {
+            "path": "@.value",
+            "label": "Native Amount",
+            "format": "amount",
+            "visible": {
+              "ifNotIn": [
+                0
+              ]
+            }
+          },
+          {
             "path": "#.unlockData",
             "switch": {
               "expression": {
@@ -166,19 +176,31 @@
                                   {
                                     "path": "~.owner",
                                     "label": "Position Owner",
-                                    "format": "addressName",
-                                    "params": {
-                                      "types": [
-                                        "eoa",
-                                        "contract"
-                                      ],
-                                      "sources": [
-                                        "local",
-                                        "ens"
-                                      ],
-                                      "senderAddress": [
-                                        "0x0000000000000000000000000000000000000001"
-                                      ]
+                                    "switch": {
+                                      "expression": {
+                                        "path": "~.owner"
+                                      },
+                                      "cases": {
+                                        "0x02": {
+                                          "label": "Position manager"
+                                        },
+                                        "$default": {
+                                          "format": "addressName",
+                                          "params": {
+                                            "types": [
+                                              "eoa",
+                                              "contract"
+                                            ],
+                                            "sources": [
+                                              "local",
+                                              "ens"
+                                            ],
+                                            "senderAddress": [
+                                              "0x0000000000000000000000000000000000000001"
+                                            ]
+                                          }
+                                        }
+                                      }
                                     }
                                   },
                                   {
@@ -318,19 +340,31 @@
                                   {
                                     "path": "~.owner",
                                     "label": "Position Owner",
-                                    "format": "addressName",
-                                    "params": {
-                                      "types": [
-                                        "eoa",
-                                        "contract"
-                                      ],
-                                      "sources": [
-                                        "local",
-                                        "ens"
-                                      ],
-                                      "senderAddress": [
-                                        "0x0000000000000000000000000000000000000001"
-                                      ]
+                                    "switch": {
+                                      "expression": {
+                                        "path": "~.owner"
+                                      },
+                                      "cases": {
+                                        "0x02": {
+                                          "label": "Position manager"
+                                        },
+                                        "$default": {
+                                          "format": "addressName",
+                                          "params": {
+                                            "types": [
+                                              "eoa",
+                                              "contract"
+                                            ],
+                                            "sources": [
+                                              "local",
+                                              "ens"
+                                            ],
+                                            "senderAddress": [
+                                              "0x0000000000000000000000000000000000000001"
+                                            ]
+                                          }
+                                        }
+                                      }
                                     }
                                   },
                                   {
@@ -430,21 +464,33 @@
                                 "intent": "Pay",
                                 "fields": [
                                   {
-                                    "path": "~.currency0",
-                                    "label": "Token",
-                                    "format": "tokenTicker"
+                                    "value": 0,
+                                    "label": "Pay Pool",
+                                    "format": "tokenAmount",
+                                    "params": {
+                                      "tokenPath": "~.currency0",
+                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                      "threshold": "0x00",
+                                      "message": "Everything owed in"
+                                    }
                                   },
                                   {
-                                    "path": "~.currency1",
-                                    "label": "Token",
-                                    "format": "tokenTicker"
+                                    "value": 0,
+                                    "label": "Pay Pool",
+                                    "format": "tokenAmount",
+                                    "params": {
+                                      "tokenPath": "~.currency1",
+                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                      "threshold": "0x00",
+                                      "message": "Everything owed in"
+                                    }
                                   }
                                 ]
                               }
                             },
                             "0x0e": {
                               "(address currency,address recipient,uint256 amount)": {
-                                "intent": "Receive",
+                                "intent": "Take",
                                 "fields": [
                                   {
                                     "path": "~.amount",
@@ -476,19 +522,31 @@
                                   {
                                     "path": "~.recipient",
                                     "label": "Recipient",
-                                    "format": "addressName",
-                                    "params": {
-                                      "types": [
-                                        "eoa",
-                                        "contract"
-                                      ],
-                                      "sources": [
-                                        "local",
-                                        "ens"
-                                      ],
-                                      "senderAddress": [
-                                        "0x0000000000000000000000000000000000000001"
-                                      ]
+                                    "switch": {
+                                      "expression": {
+                                        "path": "~.recipient"
+                                      },
+                                      "cases": {
+                                        "0x02": {
+                                          "label": "Position manager"
+                                        },
+                                        "$default": {
+                                          "format": "addressName",
+                                          "params": {
+                                            "types": [
+                                              "eoa",
+                                              "contract"
+                                            ],
+                                            "sources": [
+                                              "local",
+                                              "ens"
+                                            ],
+                                            "senderAddress": [
+                                              "0x0000000000000000000000000000000000000001"
+                                            ]
+                                          }
+                                        }
+                                      }
                                     }
                                   }
                                 ]
@@ -496,34 +554,58 @@
                             },
                             "0x11": {
                               "(address currency0,address currency1,address recipient)": {
-                                "intent": "Receive",
+                                "intent": "Take",
                                 "fields": [
                                   {
-                                    "path": "~.currency0",
-                                    "label": "Token",
-                                    "format": "tokenTicker"
+                                    "value": 0,
+                                    "label": "Take from Pool",
+                                    "format": "tokenAmount",
+                                    "params": {
+                                      "tokenPath": "~.currency0",
+                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                      "threshold": "0x00",
+                                      "message": "All available"
+                                    }
                                   },
                                   {
-                                    "path": "~.currency1",
-                                    "label": "Token",
-                                    "format": "tokenTicker"
+                                    "value": 0,
+                                    "label": "Take from Pool",
+                                    "format": "tokenAmount",
+                                    "params": {
+                                      "tokenPath": "~.currency1",
+                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                      "threshold": "0x00",
+                                      "message": "All available"
+                                    }
                                   },
                                   {
                                     "path": "~.recipient",
                                     "label": "Recipient",
-                                    "format": "addressName",
-                                    "params": {
-                                      "types": [
-                                        "eoa",
-                                        "contract"
-                                      ],
-                                      "sources": [
-                                        "local",
-                                        "ens"
-                                      ],
-                                      "senderAddress": [
-                                        "0x0000000000000000000000000000000000000001"
-                                      ]
+                                    "switch": {
+                                      "expression": {
+                                        "path": "~.recipient"
+                                      },
+                                      "cases": {
+                                        "0x02": {
+                                          "label": "Position manager"
+                                        },
+                                        "$default": {
+                                          "format": "addressName",
+                                          "params": {
+                                            "types": [
+                                              "eoa",
+                                              "contract"
+                                            ],
+                                            "sources": [
+                                              "local",
+                                              "ens"
+                                            ],
+                                            "senderAddress": [
+                                              "0x0000000000000000000000000000000000000001"
+                                            ]
+                                          }
+                                        }
+                                      }
                                     }
                                   }
                                 ]
@@ -534,17 +616,34 @@
                                 "intent": "Settle",
                                 "fields": [
                                   {
-                                    "path": "~.currency",
-                                    "label": "Token",
-                                    "format": "tokenTicker"
+                                    "value": 0,
+                                    "label": "Pay or Take",
+                                    "format": "tokenAmount",
+                                    "params": {
+                                      "tokenPath": "~.currency",
+                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                      "threshold": "0x00",
+                                      "message": "All that is open in"
+                                    }
                                   }
                                 ]
                               }
                             },
                             "0x13": {
                               "(address currency,uint256 amountMax)": {
-                                "intent": "Receive",
+                                "intent": "Take",
                                 "fields": [
+                                  {
+                                    "value": 0,
+                                    "label": "Take from Pool",
+                                    "format": "tokenAmount",
+                                    "params": {
+                                      "tokenPath": "~.currency",
+                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                      "threshold": "0x00",
+                                      "message": "All available"
+                                    }
+                                  },
                                   {
                                     "path": "~.amountMax",
                                     "label": "Forfeit if at Most",
@@ -564,26 +663,44 @@
                                 "intent": "Collect",
                                 "fields": [
                                   {
-                                    "path": "~.currency",
-                                    "label": "Collect All",
-                                    "format": "tokenTicker"
+                                    "value": 0,
+                                    "label": "Collect",
+                                    "format": "tokenAmount",
+                                    "params": {
+                                      "tokenPath": "~.currency",
+                                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                      "threshold": "0x00",
+                                      "message": "Entire balance"
+                                    }
                                   },
                                   {
                                     "path": "~.to",
                                     "label": "Recipient",
-                                    "format": "addressName",
-                                    "params": {
-                                      "types": [
-                                        "eoa",
-                                        "contract"
-                                      ],
-                                      "sources": [
-                                        "local",
-                                        "ens"
-                                      ],
-                                      "senderAddress": [
-                                        "0x0000000000000000000000000000000000000001"
-                                      ]
+                                    "switch": {
+                                      "expression": {
+                                        "path": "~.to"
+                                      },
+                                      "cases": {
+                                        "0x02": {
+                                          "label": "Position manager"
+                                        },
+                                        "$default": {
+                                          "format": "addressName",
+                                          "params": {
+                                            "types": [
+                                              "eoa",
+                                              "contract"
+                                            ],
+                                            "sources": [
+                                              "local",
+                                              "ens"
+                                            ],
+                                            "senderAddress": [
+                                              "0x0000000000000000000000000000000000000001"
+                                            ]
+                                          }
+                                        }
+                                      }
                                     }
                                   }
                                 ]

@@ -173,7 +173,7 @@
                         "value": "495.989442 USDC"
                       },
                       {
-                        "label": "Receive",
+                        "label": "Target Output",
                         "value": "127138 INX"
                       }
                     ]
@@ -336,7 +336,7 @@
               "intent": "Collect",
               "fields": [
                 {
-                  "label": "Collect at Least",
+                  "label": "Collect All, at Least",
                   "value": "0 GROW"
                 },
                 {
@@ -490,7 +490,7 @@
                 {
                   "label": "Pool action",
                   "value": {
-                    "intent": "Receive",
+                    "intent": "Take",
                     "fields": [
                       {
                         "label": "Take from Pool",
@@ -622,7 +622,7 @@
                 {
                   "label": "Pool action",
                   "value": {
-                    "intent": "Receive",
+                    "intent": "Take",
                     "fields": [
                       {
                         "label": "Take from Pool",
@@ -669,7 +669,7 @@
                         "value": "251.131772 USDT"
                       },
                       {
-                        "label": "Receive",
+                        "label": "Target Output",
                         "value": "62940 INX"
                       }
                     ]
@@ -801,7 +801,7 @@
                         "value": "3321.345187457887371264 LCX"
                       },
                       {
-                        "label": "Receive",
+                        "label": "Target Output",
                         "value": "100 USDT"
                       }
                     ]
@@ -840,7 +840,7 @@
               "intent": "Collect",
               "fields": [
                 {
-                  "label": "Collect at Least",
+                  "label": "Collect All, at Least",
                   "value": "0 USDT"
                 },
                 {
@@ -885,7 +885,7 @@
                         "value": "0.035780664189182099 ETH"
                       },
                       {
-                        "label": "Receive",
+                        "label": "Target Output",
                         "value": "10000000 IDYL"
                       }
                     ]
@@ -924,7 +924,7 @@
               "intent": "Collect",
               "fields": [
                 {
-                  "label": "Collect at Least",
+                  "label": "Collect All, at Least",
                   "value": "0 ETH"
                 },
                 {

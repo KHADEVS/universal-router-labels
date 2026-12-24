@@ -1,20 +1,27 @@
-// Writes LABELS.md: what the user reads for each command, taken from the 2.1 descriptor.
+// Writes LABELS.md: what the user reads for each command, taken from the 2.1 descriptor, then what 2.3 changes.
 import fs from 'node:fs';
-const d = JSON.parse(fs.readFileSync('descriptors/universal-router-2.1.json'));
-const COMMANDS = { '0x00': 'V3_SWAP_EXACT_IN', '0x01': 'V3_SWAP_EXACT_OUT', '0x02': 'PERMIT2_TRANSFER_FROM', '0x03': 'PERMIT2_PERMIT_BATCH', '0x04': 'SWEEP', '0x05': 'TRANSFER', '0x06': 'PAY_PORTION', '0x07': 'PAY_PORTION_FULL_PRECISION', '0x08': 'V2_SWAP_EXACT_IN', '0x09': 'V2_SWAP_EXACT_OUT', '0x0a': 'PERMIT2_PERMIT', '0x0b': 'WRAP_ETH', '0x0c': 'UNWRAP_WETH', '0x0d': 'PERMIT2_TRANSFER_FROM_BATCH', '0x0e': 'BALANCE_CHECK_ERC20', '0x10': 'V4_SWAP', '0x11': 'V3_POSITION_MANAGER_PERMIT', '0x12': 'V3_POSITION_MANAGER_CALL', '0x14': 'V4_POSITION_MANAGER_CALL', '0x13': 'V4_INITIALIZE_POOL', '0x21': 'EXECUTE_SUB_PLAN', '0x40': 'ACROSS_V4_DEPOSIT_V3' };
+const load = (name) => JSON.parse(fs.readFileSync(`descriptors/${name}.json`));
+const d = load('universal-router-2.1');
+const COMMANDS = { '0x00': 'V3_SWAP_EXACT_IN', '0x01': 'V3_SWAP_EXACT_OUT', '0x02': 'PERMIT2_TRANSFER_FROM', '0x03': 'PERMIT2_PERMIT_BATCH', '0x04': 'SWEEP', '0x05': 'TRANSFER', '0x06': 'PAY_PORTION', '0x07': 'PAY_PORTION_FULL_PRECISION', '0x08': 'V2_SWAP_EXACT_IN', '0x09': 'V2_SWAP_EXACT_OUT', '0x0a': 'PERMIT2_PERMIT', '0x0b': 'WRAP_ETH', '0x0c': 'UNWRAP_WETH', '0x0d': 'PERMIT2_TRANSFER_FROM_BATCH', '0x0e': 'BALANCE_CHECK_ERC20', '0x0f': 'UNWRAP_WETH_EXACT', '0x10': 'V4_SWAP', '0x11': 'V3_POSITION_MANAGER_PERMIT', '0x12': 'V3_POSITION_MANAGER_CALL', '0x14': 'V4_POSITION_MANAGER_CALL', '0x13': 'V4_INITIALIZE_POOL', '0x15': 'RESOLVE', '0x16': 'V4_PROTOCOL_FEE_UPDATE', '0x17': 'V3_PROTOCOL_FEE_UPDATE', '0x21': 'EXECUTE_SUB_PLAN', '0x40': 'ACROSS_V4_DEPOSIT_V3' };
 const ACTIONS = { '0x06': 'SWAP_EXACT_IN_SINGLE', '0x07': 'SWAP_EXACT_IN', '0x08': 'SWAP_EXACT_OUT_SINGLE', '0x09': 'SWAP_EXACT_OUT', '0x0b': 'SETTLE', '0x0c': 'SETTLE_ALL', '0x0e': 'TAKE', '0x0f': 'TAKE_ALL', '0x10': 'TAKE_PORTION' };
 
-// Every way a field can be shown: a format with its params, and the values of `by` that lead to it.
-const ways = (f, when = {}) => (f === 'reject' ? [{ when, refused: true }] : !f.switch ? [{ when, params: f.params ?? {} }]
+// Every way a field can be shown: a format with its params, or words, and the values of `by` that lead to it.
+const ways = (f, when = {}) => (f === 'reject' ? [{ when, refused: true }] : !f.switch ? [{ when, params: f.params ?? {}, words: Object.keys(when).length ? f.label : undefined }]
   : Object.entries(f.switch.cases).flatMap(([k, c]) => ways(c, { ...when, [f.switch.expression.path.split('.').pop()]: k })));
+const RESOLVED = 'an amount that a contract gives';
+const MAX = { '0xffffffffffffffffffffffffffffffff': 'type(uint128).max', '0xffffffffffff': 'the maximum' };
 const from = (t) => (t === '0x00' ? '0' : t.startsWith('0x8') ? '2^255' : 'the maximum');
 function field(f, you = 'you') {
   if (f.interaction) return 'the commands of the sub-plan, as below';
   if (f.format === 'customEncoding' || f.visible === 'never' || (f.switch && f.path.endsWith('.[]'))) return null;
-  const all = ways(f), notes = new Set();
+  if (f.fields) return `for each one: ${f.fields.map((x) => field(x, you)).join(' · ')}`;
+  // no amount in the call: words, then the token
+  if (f.value !== undefined) return `**${f.label}** (always "${f.params.message}")`;
+  const all = ways(f), notes = new Set(), own = f.path.split('.').pop();
   // the smallest value first: what 0 stands for, then what 2^255 or the maximum does
-  for (const { when, params: p } of all.filter((w) => w.params?.threshold).sort((a, b) => a.params.threshold.length - b.params.threshold.length)) {
-    notes.add(`"${p.message}" for ${from(p.threshold)}${when.payerIsUser === '0x01' ? ` when ${you} pay${you === 'you' ? '' : 's'}` : ''}`);
+  for (const { when, params: p } of all.filter((w) => w.params?.threshold).sort((a, b) => a.params.threshold.length - b.params.threshold.length || (a.when[own] ?? '').length - (b.when[own] ?? '').length)) {
+    const value = p.threshold === '0x00' ? MAX[when[own]] ?? '0' : from(p.threshold);
+    notes.add(`"${p.message}" for ${value}${when.payerIsUser === '0x01' ? ` when ${you} pay${you === 'you' ? '' : 's'}` : ''}`);
   }
   if (all.some((w) => w.when.zeroForOne)) notes.add('token chosen by `zeroForOne`');
   if (all.some((w) => w.when.useNative)) notes.add('ETH when `useNative`');
@@ -24,6 +31,7 @@ function field(f, you = 'you') {
   if (p.chainIdPath) notes.add('token looked up on the destination chain');
   if (f.visible?.ifNotIn) notes.add(`hidden when ${JSON.stringify(f.visible.ifNotIn[0]).replace('"0x0000000000000000000000000000000000000000"', 'zero').replace('"0x"', 'empty')}`);
   if (p.senderAddress) notes.add('`0x…01` shown as the sender');
+  for (const { when, words } of all.filter((w) => w.words)) notes.add(when[own] === '0x02' ? `\`0x…02\` as "${words}"` : `"${words}" for ${MAX[when[own]] ?? 'zero'}`);
   return `**${f.label}**${notes.size ? ` (${[...notes].join(', ')})` : ''}`;
 }
 const row = (code, name, spec, you) => `| \`${code}\` ${name} | ${spec.intent} | ${spec.fields.map((f) => field(f, you)).filter(Boolean).join(' · ')} |`;
@@ -31,7 +39,7 @@ const row = (code, name, spec, you) => `| \`${code}\` ${name} | ${spec.intent} |
 const top = d.display.formats['execute(bytes commands,bytes[] inputs,uint256 deadline)'];
 const [flag, step] = top.fields.find((f) => f.iteration === 'bundled').fields;
 const cases = step.switch.cases;
-const out = ['# What the user reads', '', 'Generated by `labels.mjs` from `descriptors/universal-router-2.1.json`. Router 2.0 has the same labels, without `0x07` and `0x40`. The routers before 2.0 have those of 2.0 that are not about v4 or positions; the first one also lacks `0x0e` and `0x21`.', '',
+const out = ['# What the user reads', '', 'Generated by `labels.mjs` from `descriptors/universal-router-2.1.json`. Router 2.0 has the same labels, without `0x07` and `0x40`. The routers before 2.0 have those of 2.0 that are not about v4 or positions; the first one also lacks `0x0e` and `0x21`, and uses the recipient of `0x02` as it is. What 2.3 changes comes after the actions.', '',
   `Every call starts with **${top.intent}**, then **Native Amount** when ETH is sent, one group per command, and **Valid Until**.`, '',
   `A command with the high bit set may fail without cancelling the rest. Before its group comes **${flag.label}**: "${d.metadata.enums.allowedToFail['0x80']}".`, '',
   '## Commands', '', '| Command | Group | Fields |', '|---|---|---|'];
@@ -51,28 +59,49 @@ out.push('', 'Any other command: the transaction is refused, not shown in part.'
 for (const [code, c] of Object.entries(v4)) if (code !== '$default') out.push(row(code, ACTIONS[code], Object.values(c)[0]));
 out.push('', 'Any other action: refused.', '');
 
+// Router 2.3: the rows that are not those of 2.1, apart from the new meaning of one amount, which is said once.
+const plan = (x) => Object.values(x.display.formats)[0].fields.find((f) => f.iteration === 'bundled').fields[1].switch.cases;
+const inside = (cases) => Object.values(cases['0x10'])[0].fields.find((f) => f.switch).switch.cases;
+const newer = plan(load('universal-router-2.3')), read = /"([^"]*)" for type\(uint128\)\.max/;
+const meaning = JSON.stringify(newer).match(/Any amount read on chain, in/)[0];
+out.push('## Router 2.3', '', `From \`descriptors/universal-router-2.3.json\`. Any amount that the router moves can be \`type(uint128).max\`: it is then ${RESOLVED} while the call runs, shown as "**${meaning}**" and the token. Minimums and maximums are never read that way. The other rows that differ from those above:`, '',
+  '| Command or action | Group | Fields |', '|---|---|---|');
+const without = (text) => text.replace(new RegExp(`(, )?${read.source}(, )?`, 'g'), (_, a, __, b) => (a && b ? ', ' : '')).replaceAll(' ()', '');
+for (const [names, now, before] of [[COMMANDS, newer, cases], [ACTIONS, inside(newer), v4]]) for (const [code, c] of Object.entries(now)) {
+  if (code === '$default' || code === '0x10' || c.format === 'calldata') continue;
+  const text = without(row(code, names[code], Object.values(c)[0]));
+  if (!before[code] || text !== row(code, names[code], Object.values(before[code])[0])) out.push(text);
+}
+out.push('');
+
 // The v4 position manager has a descriptor of its own, used for command 0x14 and for direct calls.
-const pm = JSON.parse(fs.readFileSync('descriptors/v4-position-manager.json'));
+const pm = load('v4-position-manager');
 const PM_ACTIONS = { '0x00': 'INCREASE_LIQUIDITY', '0x01': 'DECREASE_LIQUIDITY', '0x02': 'MINT_POSITION', '0x03': 'BURN_POSITION', '0x04': 'INCREASE_LIQUIDITY_FROM_DELTAS', '0x05': 'MINT_POSITION_FROM_DELTAS', '0x0b': 'SETTLE', '0x0d': 'SETTLE_PAIR', '0x0e': 'TAKE', '0x11': 'TAKE_PAIR', '0x12': 'CLOSE_CURRENCY', '0x13': 'CLEAR_OR_TAKE', '0x14': 'SWEEP', '0x15': 'WRAP', '0x16': 'UNWRAP' };
 const pmTop = Object.values(pm.display.formats)[0];
 out.push('## The v4 position manager', '',
   'Generated from `descriptors/v4-position-manager.json`, for `modifyLiquidities`: called directly, or by the router for command `0x14`.',
-  `A call starts with **${pmTop.intent}**, then one group per action, and **Valid Until**. Here \`0x…01\` is the caller, which is the router when the call comes through it.`, '',
+  `A call starts with **${pmTop.intent}**, then **Native Amount** when a direct call sends ETH, one group per action, and **Valid Until**. Here \`0x…01\` is the caller, which is the router when the call comes through it.`, '',
   '| Action | Group | Fields |', '|---|---|---|');
 // the actions sit in the one case of the switch on the first word of unlockData, the tuple (actions, params)
 const unlock = Object.values(Object.values(pmTop.fields.find((f) => f.switch).switch.cases)[0])[0];
 for (const [code, c] of Object.entries(unlock.fields.find((f) => f.switch).switch.cases)) if (code !== '$default') out.push(row(code, PM_ACTIONS[code], Object.values(c)[0], 'the caller'));
 out.push('', 'Any other action: refused.', '',
   '## Choices worth a second opinion', '',
-  '- **Minimum Output** on a swap, **Minimum to Receive** only on a step that pays the user. A swap can pay the router first, with a fee taken after it.',
-  '- **Collect at Least** for `SWEEP`, which sends whatever the router holds.',
+  '- **Minimum Output** on a swap, **Minimum to Receive** only on `TAKE_ALL`, the one step that can pay nobody but the signer. A swap can pay the router first, with a fee taken after it.',
+  '- **Exact Output** where the router delivers that amount or fails, **Target Output** where it can deliver less and go through: v2 and v4 swaps before 2.3.',
+  '- **Collect All, at Least** for `SWEEP` and **Unwrap All, at Least** for `UNWRAP_WETH`: they move all that the router holds, and the minimum is often 0.',
+  '- **Fee Taken from** says what the fee is a share of. With the token alone, "0.25%" could be read as a share of the swap.',
   '- **Paid by you** is shown only when it is false, that is when the router spends what it already holds.',
-  '- An amount of 0 in v4 is not nothing: it is all that is open. It is said in words before the token, "Everything owed in USDC" or "All available USDC", so that no payment and no token goes unsaid.',
-  '- **Unlimited** for 2^255 paid by the signer, where the router uses its own balance as the amount: anybody can raise it.',
+  '- An amount of 0 in v4 is not nothing: it is all that is open. It is said in words before the token, "Everything owed in USDC" or "All available USDC", so that no payment and no token goes unsaid. The position manager has actions that carry no amount at all, and they read the same way.',
+  '- **Unlimited** for 2^255 paid by the signer, where the router uses its own balance as the amount: anybody can raise it. For ETH the router can only pay what it holds, so there the word says too much.',
+  '- `0x…01` is "you" and `0x…02` "Uniswap router" only where the router maps them. In the balance check and the batch transfer before 2.3, in `0x02` on the first router and in an Across deposit they are addresses that belong to nobody, and are shown as such.',
+  '- **After this block** for a permit whose expiration is 0. Permit2 stores the time of the block instead, so the approval can be used until that block ends.',
   '- **Allowed to Fail** is shown whenever the flag is set, though on some commands it changes nothing (a swap or a sweep that fails cancels the call anyway).',
   '- A hook and its data are shown whenever the pool has one. The user cannot judge a hook, but should know there is one.',
-  '- In an Across deposit, **Recipient on Destination** and **Refund Address** are shown as they are. The router does not map `0x…01` and `0x…02` there, so they are not "you" and "the router".',
   '- An Across deposit that names no output token is refused: the pool would pick one, and the wallet could not say which.',
-  '- In the position manager, actions on an existing position name no pool, so their amounts are raw. A token named without an amount is a ticker, which the format cannot give for the native currency.',
-  '- **Forfeit if at Most** for `CLEAR_OR_TAKE`: what the pool owes is given up when it is this amount or less.', '');
+  '- In the position manager, actions on an existing position name no pool, so their amounts are raw.',
+  '- **Forfeit if at Most** for `CLEAR_OR_TAKE`: what the pool owes is given up when it is this amount or less.',
+  '- **Amount Set by** on 2.3 names the contract that gives an amount. Whoever wrote the plan chose that contract.',
+  '- On 2.2 and 2.3 the token that a v4 step names can be a permissions adapter. The signer then pays the token behind it, and no label can say which (README, point 15).',
+  '- Decoded and not shown: the tokens and fees between the two ends of a route, the price limits per hop, the nonce, deadline and signature of a permit, who relays an Across deposit and from when, and what comes with the signature of `executeSigned`. None of them changes who is paid, or lets the signer pay more than what is shown.', '');
 fs.writeFileSync('LABELS.md', out.join('\n'));

@@ -1,5 +1,5 @@
 // Compares the labels with what happened: for successful transactions, the ERC-20 transfers in the receipt must
-// respect every "Send" / "Maximum to Send" (from the signer) and the final "Minimum to Receive" (to the signer).
+// respect every "Send" / "Maximum to Send" (from the signer) and the last minimum of what is paid to the signer.
 import fs from 'node:fs';
 import { render } from './reader.mjs';
 const RPCS = ['https://ethereum-rpc.publicnode.com', 'https://eth.drpc.org'];
@@ -60,14 +60,14 @@ async function worker() {
     const wraps = r.fields.some((x) => x.label === 'Wrap' || x.label === 'Unwrap');
     if (swaps.length === 1 && !wraps) {
       const get = (...labels) => swaps[0].steps.find((x) => labels.includes(x.label))?.value.match(/^(.+) (\S+)$/);
-      const out = get('Send', 'Maximum to Send'), inn = get('Minimum Output', 'Receive');
+      const out = get('Send', 'Maximum to Send'), inn = get('Minimum Output', 'Target Output', 'Exact Output');
       if (out && out[2] !== 'native') { n.strictSend = (n.strictSend ?? 0) + 1; const f = flow[out[2]]; if (!f || f.out - f.in <= 0n || f.out - f.in > (number(out[1]) ?? NO_LIMIT)) bad.push(['strict send', t.hash, out[2], f ? String(f.out - f.in) : 'no movement', out[1]]); }
       const toOther = rows.some((x) => x.label === 'Recipient' && x.value !== 'You');
       if (inn && inn[2] !== 'native' && !toOther) { n.strictReceive = (n.strictReceive ?? 0) + 1; const f = flow[inn[2]]; if (!f || f.in <= 0n || f.in < (number(inn[1]) ?? 0n)) bad.push(['strict receive', t.hash, inn[2], f ? String(f.in) : 'no movement', inn[1]]); }
     }
     // the last minimum of each token whose output goes to the signer
     const recips = rows.filter((x) => x.label === 'Recipient').map((x) => x.value); if (recips.some((x) => x !== 'You' && x !== 'Uniswap router')) continue;
-    const mins = {}; for (const x of rows) if (['Minimum to Receive', 'Collect at Least'].includes(x.label)) { const m = x.value.match(/^(\d+) (0x\w+)$/); if (m) mins[m[2]] = BigInt(m[1]); }
+    const mins = {}; for (const x of rows) if (['Minimum to Receive', 'Collect All, at Least'].includes(x.label)) { const m = x.value.match(/^(\d+) (0x\w+)$/); if (m) mins[m[2]] = BigInt(m[1]); }
     for (const [tok, min] of Object.entries(mins)) if (flow[tok] && flow[tok].in > 0n) {
       if (min === 0n) { n.minZero++; continue; }
       n.minChecked++; if (flow[tok].in >= min) n.minOk++; else bad.push(['min', t.hash, tok, String(flow[tok].in), String(min)]);

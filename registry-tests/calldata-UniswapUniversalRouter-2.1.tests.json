@@ -125,7 +125,7 @@
                 {
                   "label": "Pool action",
                   "value": {
-                    "intent": "Receive",
+                    "intent": "Take",
                     "fields": [
                       {
                         "label": "Take from Pool",
@@ -147,7 +147,7 @@
               "intent": "Collect",
               "fields": [
                 {
-                  "label": "Collect at Least",
+                  "label": "Collect All, at Least",
                   "value": "0 ETH"
                 },
                 {
@@ -188,7 +188,7 @@
                 },
                 {
                   "label": "Recipient",
-                  "value": "0x0000000000000000000000000000000000000002"
+                  "value": "Uniswap router"
                 }
               ]
             }
@@ -285,7 +285,7 @@
                 {
                   "label": "Pool action",
                   "value": {
-                    "intent": "Receive",
+                    "intent": "Take",
                     "fields": [
                       {
                         "label": "Take from Pool",
@@ -353,7 +353,7 @@
                 {
                   "label": "Pool action",
                   "value": {
-                    "intent": "Receive",
+                    "intent": "Take",
                     "fields": [
                       {
                         "label": "Take from Pool",
@@ -457,7 +457,7 @@
                 {
                   "label": "Pool action",
                   "value": {
-                    "intent": "Receive",
+                    "intent": "Take",
                     "fields": [
                       {
                         "label": "Take from Pool",
@@ -504,7 +504,7 @@
                 },
                 {
                   "label": "Recipient",
-                  "value": "0x0000000000000000000000000000000000000002"
+                  "value": "Uniswap router"
                 }
               ]
             }
@@ -515,7 +515,7 @@
               "intent": "Unwrap",
               "fields": [
                 {
-                  "label": "Minimum to Receive",
+                  "label": "Unwrap All, at Least",
                   "value": "0.015140355468271693 ETH"
                 },
                 {
@@ -556,7 +556,7 @@
                 },
                 {
                   "label": "Recipient",
-                  "value": "0x0000000000000000000000000000000000000002"
+                  "value": "Uniswap router"
                 }
               ]
             }
@@ -636,7 +636,7 @@
                 },
                 {
                   "label": "Recipient",
-                  "value": "0x0000000000000000000000000000000000000002"
+                  "value": "Uniswap router"
                 }
               ]
             }
@@ -647,7 +647,7 @@
               "intent": "Unwrap",
               "fields": [
                 {
-                  "label": "Minimum to Receive",
+                  "label": "Unwrap All, at Least",
                   "value": "0.064806746544323804 ETH"
                 },
                 {
@@ -688,7 +688,7 @@
                 },
                 {
                   "label": "Recipient",
-                  "value": "0x0000000000000000000000000000000000000002"
+                  "value": "Uniswap router"
                 }
               ]
             }
@@ -708,7 +708,7 @@
                 },
                 {
                   "label": "Recipient",
-                  "value": "0x0000000000000000000000000000000000000002"
+                  "value": "Uniswap router"
                 },
                 {
                   "label": "Paid by you",
@@ -727,8 +727,8 @@
                   "value": "0.25%"
                 },
                 {
-                  "label": "Fee Token",
-                  "value": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+                  "label": "Fee Taken from",
+                  "value": "Entire router balance USDC"
                 },
                 {
                   "label": "Fee Recipient",
@@ -743,7 +743,7 @@
               "intent": "Collect",
               "fields": [
                 {
-                  "label": "Collect at Least",
+                  "label": "Collect All, at Least",
                   "value": "303.471573 USDC"
                 },
                 {
@@ -873,7 +873,7 @@
                 {
                   "label": "Pool action",
                   "value": {
-                    "intent": "Receive",
+                    "intent": "Take",
                     "fields": [
                       {
                         "label": "Take from Pool",

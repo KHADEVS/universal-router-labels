@@ -2,7 +2,14 @@
 import fs from 'node:fs';
 import { AbiCoder } from 'ethers';
 import { render } from './reader.mjs';
-const rpc = async (method, params) => (await (await fetch('https://ethereum-rpc.publicnode.com', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
+async function rpc(method, params) {
+  for (let i = 0; ; i++) {
+    const j = await (await fetch('https://ethereum-rpc.publicnode.com', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json();
+    if (j.result !== undefined) return j.result;
+    if (i > 4) throw new Error(JSON.stringify(j.error)); // a busy public node
+    await new Promise((r) => setTimeout(r, 500 * (i + 1)));
+  }
+}
 const load = (v) => JSON.parse(fs.readFileSync(`descriptors/universal-router-${v}.json`));
 const desc = { V2: load('2.0'), V2_1_1: load('2.1'), V2_1_2: load('2.1') };
 const TO = { V2: '0x66a9893cc07d91d95644aedd05d03f95e1dba8af', V2_1_1: '0x4c82d1fbfe28c977cbb58d8c7ff8fcf9f70a2cca', V2_1_2: '0x23617e59a5925b2a4bf75d73ff6711cd0b29de85' };

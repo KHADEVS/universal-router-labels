@@ -1,6 +1,7 @@
 // Writes one descriptor per router generation, in the syntax of ERC-7730 2.2.0 as drafted in ethereum/ERCs#1925,
 // which brings custom encoding layouts into ERC-7730 itself. 2.0 and 2.1+ need separate files: 2.1 widened the
-// command mask and added per-hop price limits in the middle of several tuples.
+// command mask and added per-hop price limits in the middle of several tuples. So do 2.1 and 2.3: 2.3 gave a meaning
+// to an amount of type(uint128).max, and maps recipients in two commands that did not.
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -19,7 +20,7 @@ export const POSITION_MANAGERS = {
 const FLAG_SENDER = '0x0000000000000000000000000000000000000001'; // ActionConstants.MSG_SENDER
 const NATIVE = '0x0000000000000000000000000000000000000000'; // Constants.ETH, Currency.wrap(address(0))
 const WHOLE_BALANCE = '0x8000000000000000000000000000000000000000000000000000000000000000'; // ActionConstants.CONTRACT_BALANCE
-const MAX_U160 = '0xffffffffffffffffffffffffffffffffffffffff', MAX_U128 = '0xffffffffffffffffffffffffffffffff';
+const MAX_U160 = '0xffffffffffffffffffffffffffffffffffffffff', MAX_U128 = '0xffffffffffffffffffffffffffffffff', MAX_U48 = '0xffffffffffff';
 
 const DEPLOYMENTS = {
   '1.0': [{ chainId: 1, address: '0xEf1c6E67703c7BD7107eed8303Fbe6EC2554BF6B' }],
@@ -29,7 +30,9 @@ const DEPLOYMENTS = {
     { chainId: 1, address: '0x4C82D1fBFe28C977cBB58D8C7FF8FCF9F70a2cCA' },
     { chainId: 1, address: '0x23617e59A5925b2A4Bf75d73ff6711cD0b29De85' },
   ],
+  '2.3': [{ chainId: 1, address: '0x0000000000f3C8B616435Bd4CF6fd1486AFD02C8' }],
 };
+export const VERSIONS = Object.keys(DEPLOYMENTS);
 
 const inToken = (tokenPath, extra = {}) => ({ format: 'tokenAmount', params: { tokenPath, nativeCurrencyAddress: NATIVE, ...extra } });
 const inNative = (extra = {}) => ({ format: 'tokenAmount', params: { token: NATIVE, nativeCurrencyAddress: NATIVE, ...extra } });
@@ -42,20 +45,33 @@ const on = (path, cases) => ({ switch: { expression: { path }, cases } });
 const whole = { threshold: WHOLE_BALANCE, message: 'Entire router balance' };
 const unlimited = (from = WHOLE_BALANCE) => ({ threshold: from, message: 'Unlimited' });
 const words = (message) => ({ threshold: '0x00', message });
-const orZero = (path, label, zero, otherwise) => ({ path, label, ...on(path, { '0x00': zero, $default: otherwise }) });
+// An action that names a token and no amount. The constant 0 is not shown: it reaches the threshold, so the line is the
+// message and the token, which can then be the native currency (README, point 9).
+const all = (label, message, tokenPath) => ({ value: 0, label, ...inToken(tokenPath, words(message)) });
 // ActionConstants.OPEN_DELTA, in v4: all that the pool manager owes the router, or all that the router owes it. For a
 // v2 swap, 0 is Constants.ALREADY_PAID: what the pair was sent before.
-const EARLIER = words('All from earlier steps in'), AVAILABLE = words('All available'), OWED = words('Everything owed in');
+const EARLIER = 'All from earlier steps in', AVAILABLE = 'All available', OWED = 'Everything owed in';
+// Constants.USE_RESOLVED_AMOUNT, from 2.3 on: the amount that a contract named by the plan gave to an earlier step.
+const RESOLVED = 'Any amount read on chain, in';
 // 2^255 is what the contract holds, whoever pays. The contract pays with all of it. The signer pays as much, and anybody
 // can raise that by sending tokens to the contract, so for the signer it is no limit (README, point 11).
 const paid = (tokenPath, held = whole.message) => on('~.payerIsUser', {
   '0x00': inToken(tokenPath, { threshold: WHOLE_BALANCE, message: held }), '0x01': inToken(tokenPath, unlimited()) });
-const recipient = (path = '~.recipient', label = 'Recipient') => ({
-  path, label, format: 'addressName', params: { types: ['eoa', 'contract'], sources: ['local', 'ens'], senderAddress: [FLAG_SENDER] },
-});
+const ACCOUNT = { types: ['eoa', 'contract'], sources: ['local', 'ens'] };
+const address = (path, label) => ({ path, label, format: 'addressName', params: ACCOUNT });
+// An address that the contract maps: 0x…01 is its caller, 0x…02 itself. Where a contract uses the address as it is, the
+// field is an `address`: 0x…01 is then nobody, and what is sent there is lost (README, point 5).
+const mapped = (self) => (path = '~.recipient', label = 'Recipient') => ({ path, label, ...on(path, {
+  '0x02': { label: self }, $default: { format: 'addressName', params: { ...ACCOUNT, senderAddress: [FLAG_SENDER] } } }) });
 // Only shown when the tokens come from what the router already holds.
 const payer = { path: '~.payerIsUser', label: 'Paid by you', format: 'raw', visible: { ifNotIn: [true] } };
 const percent = (path, label, decimals) => ({ path, label, format: 'unit', params: { base: '%', decimals, prefix: false } });
+// Permit2 stores an expiration of 0 as the time of the block: the approval is good until the block ends.
+const expiry = (path) => ({ path, label: 'Approval Expires', ...on(path, {
+  '0x00': { label: 'After this block' }, [MAX_U48]: { label: 'Never' }, $default: { format: 'date', params: { encoding: 'timestamp' } } }) });
+// A token of a pool, which can be the native currency. No amount goes with it.
+const poolToken = (path) => ({ path, label: 'Token', ...on(path, { '0x00': { label: 'Native currency' }, $default: { format: 'addressName', params: { types: ['token'] } } }) });
+const NATIVE_AMOUNT = { path: '@.value', label: 'Native Amount', format: 'amount', visible: { ifNotIn: [0] } };
 
 // token (20) | fee (3) | token (20) | fee (3) | token (20) ... A length other than 20 + 23n is an error, which is
 // what stops an appended address from being shown as the output token (registry#3136). The entries are only read, by
@@ -82,14 +98,25 @@ const byDirection = (ifZeroForOne, otherwise, extra) => on('~.swap.zeroForOne', 
   '0x01': inToken(`~.swap.poolKey.${ifZeroForOne}`, extra), '0x00': inToken(`~.swap.poolKey.${otherwise}`, extra) });
 const SENT = ['currency0', 'currency1'], RECEIVED = ['currency1', 'currency0'];
 // 'Minimum Output' is what a swap must produce. It can go to the router first, with a fee taken after it, so it is
-// not what the user gets. 'Minimum to Receive' is kept for the steps that pay the user.
+// not what the user gets. 'Receive' is kept for the one step that can pay nobody but the signer (README, point 3).
 const hook = (path) => ({ path, label: 'Pool hook', format: 'addressName', params: { types: ['contract'] }, visible: { ifNotIn: [NATIVE] } });
 const hookData = (path) => ({ path, label: 'Hook data', format: 'raw', visible: { ifNotIn: ['0x'] } });
 
 // The files written here are for Mainnet. Another chain has other position managers, and its own list of routers:
 // build(version, chainId) gives its descriptor without that list.
 export function build(version, chainId = 1) {
-  const v21 = version === '2.1';
+  const v23 = version === '2.3', v21 = version === '2.1' || v23; // 2.3 reads the tuples of 2.1
+  const recipient = mapped('Uniswap router');
+  // An exact amount that the router moves. `form` shows it with its token, or says one of its values in words: 0 where it
+  // stands for something else, and from 2.3 on type(uint128).max. Minimums and caps are never read that way.
+  const moved = (path, label, form, zero, otherwise = form()) => {
+    const special = { ...(zero ? { '0x00': form(words(zero)) } : {}), ...(v23 ? { [MAX_U128]: form(words(RESOLVED)) } : {}) };
+    return { path, label, ...(Object.keys(special).length ? on(path, { ...special, $default: otherwise }) : otherwise) };
+  };
+  const of = (tokenPath) => (extra) => inToken(tokenPath, extra);
+  // What an exact-output swap asks for. A v3 swap delivers it or fails, on every router. A v2 or v4 swap may deliver
+  // less and go through, until 2.3 (README, point 13).
+  const output = v23 ? 'Exact Output' : 'Target Output';
   // The input of these commands is a whole call, selector included, that the router forwards to a position manager.
   const forwarded = (manager) => ({ format: 'calldata', params: { callee: `$.metadata.constants.${manager}` } });
   const hop = v21 ? ',uint256[] minHopPriceX36' : '';
@@ -97,96 +124,99 @@ export function build(version, chainId = 1) {
   const multi = v21 ? ',uint256[] minHopPriceX36' : '';
   // The minimum of SWEEP. The first router decodes it with abi.decode as a uint256. From 1.2 on, the router reads it
   // in assembly into a uint160 and checks only those 160 bits. Declared as a uint256, a word with higher bits set would
-  // decode, and show a floor the router does not apply. As a uint160 it does not decode (README, point 10).
-  const sweepMinimum = version === '1.0' ? 'uint256' : 'uint160';
+  // decode, and show a floor the router does not apply. As a uint160 it does not decode (README, point 10). 2.3 checks
+  // the whole word again.
+  const sweepMinimum = version === '1.0' || v23 ? 'uint256' : 'uint160';
 
   const actions = {
     '0x06': { [`((${POOL},bool zeroForOne,uint128 amountIn,uint128 amountOutMinimum${single},bytes hookData) swap)`]: {
       intent: 'Swap', fields: [
-        orZero('~.swap.amountIn', 'Send', byDirection(...SENT, EARLIER), byDirection(...SENT)),
+        moved('~.swap.amountIn', 'Send', (x) => byDirection(...SENT, x), EARLIER),
         { path: '~.swap.amountOutMinimum', label: 'Minimum Output', ...byDirection(...RECEIVED) },
         hook('~.swap.poolKey.hooks'), hookData('~.swap.hookData'),
       ] } },
     '0x07': { [`((address currencyIn,${PATH_KEYS}${multi},uint128 amountIn,uint128 amountOutMinimum) swap)`]: {
       intent: 'Swap', fields: [
-        orZero('~.swap.amountIn', 'Send', inToken('~.swap.currencyIn', EARLIER), inToken('~.swap.currencyIn')),
+        moved('~.swap.amountIn', 'Send', of('~.swap.currencyIn'), EARLIER),
         amount('~.swap.amountOutMinimum', 'Minimum Output', '~.swap.path.[-1].intermediateCurrency'),
         hook('~.swap.path.[].hooks'), hookData('~.swap.path.[].hookData'),
       ] } },
     '0x08': { [`((${POOL},bool zeroForOne,uint128 amountOut,uint128 amountInMaximum${single},bytes hookData) swap)`]: {
       intent: 'Swap', fields: [
         { path: '~.swap.amountInMaximum', label: 'Maximum to Send', ...byDirection(...SENT, unlimited(MAX_U128)) },
-        orZero('~.swap.amountOut', 'Receive', byDirection(...RECEIVED, OWED), byDirection(...RECEIVED)),
+        moved('~.swap.amountOut', output, (x) => byDirection(...RECEIVED, x), OWED),
         hook('~.swap.poolKey.hooks'), hookData('~.swap.hookData'),
       ] } },
     '0x09': { [`((address currencyOut,${PATH_KEYS}${multi},uint128 amountOut,uint128 amountInMaximum) swap)`]: {
       intent: 'Swap', fields: [
         amount('~.swap.amountInMaximum', 'Maximum to Send', '~.swap.path.[0].intermediateCurrency', unlimited(MAX_U128)),
-        orZero('~.swap.amountOut', 'Receive', inToken('~.swap.currencyOut', OWED), inToken('~.swap.currencyOut')),
+        moved('~.swap.amountOut', output, of('~.swap.currencyOut'), OWED),
         hook('~.swap.path.[].hooks'), hookData('~.swap.path.[].hookData'),
       ] } },
     '0x0b': { '(address currency,uint256 amount,bool payerIsUser)': { intent: 'Pay', fields: [
-      orZero('~.amount', 'Pay Pool', inToken('~.currency', OWED), paid('~.currency')), payer ] } },
+      moved('~.amount', 'Pay Pool', of('~.currency'), OWED, paid('~.currency')), payer ] } },
     '0x0c': { '(address currency,uint256 maxAmount)': { intent: 'Pay', fields: [ amount('~.maxAmount', 'Maximum to Send', '~.currency', unlimited()) ] } },
-    '0x0e': { '(address currency,address recipient,uint256 amount)': { intent: 'Receive', fields: [
-      orZero('~.amount', 'Take from Pool', inToken('~.currency', AVAILABLE), inToken('~.currency')), recipient() ] } },
+    '0x0e': { '(address currency,address recipient,uint256 amount)': { intent: 'Take', fields: [
+      moved('~.amount', 'Take from Pool', of('~.currency'), AVAILABLE), recipient() ] } },
     '0x0f': { '(address currency,uint256 minAmount)': { intent: 'Receive', fields: [ amount('~.minAmount', 'Minimum to Receive', '~.currency') ] } },
     '0x10': { '(address currency,address recipient,uint256 bips)': { intent: 'Fee', fields: [
-      percent('~.bips', 'Fee', 2), { path: '~.currency', label: 'Fee Token', format: 'addressName', params: { types: ['token'] } }, recipient('~.recipient', 'Fee Recipient') ] } },
+      percent('~.bips', 'Fee', 2), all('Fee Taken from', AVAILABLE, '~.currency'), recipient('~.recipient', 'Fee Recipient') ] } },
     $default: 'reject',
   };
 
+  const deposited = (extra = {}) => on('~.deposit.useNative', {
+    '0x01': inNative(extra), '0x00': { format: 'tokenAmount', params: { tokenPath: '~.deposit.inputToken', ...extra } } });
   const cases = {
     '0x00': { [`(address recipient,uint256 amountIn,uint256 amountOutMinimum,bytes path,bool payerIsUser${hop})`]: {
       intent: 'Swap', fields: [ packedPath,
-        { path: '~.amountIn', label: 'Send', ...paid(V3_FIRST) },
+        moved('~.amountIn', 'Send', of(V3_FIRST), undefined, paid(V3_FIRST)),
         amount('~.amountOutMinimum', 'Minimum Output', V3_LAST),
         recipient(), payer ] } },
     '0x01': { [`(address recipient,uint256 amountOut,uint256 amountInMaximum,bytes path,bool payerIsUser${hop})`]: {
       intent: 'Swap', fields: [ packedPath, // exact-output paths are reversed: the first token is the one received
         amount('~.amountInMaximum', 'Maximum to Send', V3_LAST, unlimited()),
-        amount('~.amountOut', 'Receive', V3_FIRST),
+        moved('~.amountOut', 'Exact Output', of(V3_FIRST)),
         recipient(), payer ] } },
-    '0x02': { '(address token,address recipient,uint160 amount)': { intent: 'Send', fields: [ amount('~.amount', 'Send', '~.token'), recipient() ] } },
+    // the first router sends to the address as it is
+    '0x02': { '(address token,address recipient,uint160 amount)': { intent: 'Send', fields: [
+      moved('~.amount', 'Send', of('~.token')), version === '1.0' ? address('~.recipient', 'Recipient') : recipient() ] } },
     '0x04': { [`(address token,address recipient,${sweepMinimum} amountMinimum)`]: { intent: 'Collect', fields: [
-      amount('~.amountMinimum', 'Collect at Least', '~.token'), recipient() ] } },
-    '0x05': { '(address token,address recipient,uint256 value)': { intent: 'Send', fields: [ amount('~.value', 'Send', '~.token', whole), recipient() ] } },
+      amount('~.amountMinimum', 'Collect All, at Least', '~.token'), recipient() ] } },
+    '0x05': { '(address token,address recipient,uint256 value)': { intent: 'Send', fields: [ moved('~.value', 'Send', of('~.token'), undefined, inToken('~.token', whole)), recipient() ] } },
     '0x06': { '(address token,address recipient,uint256 bips)': { intent: 'Fee', fields: [
-      percent('~.bips', 'Fee', 2), { path: '~.token', label: 'Fee Token', format: 'addressName', params: { types: ['token'] } }, recipient('~.recipient', 'Fee Recipient') ] } },
+      percent('~.bips', 'Fee', 2), all('Fee Taken from', whole.message, '~.token'), recipient('~.recipient', 'Fee Recipient') ] } },
     '0x08': { [`(address recipient,uint256 amountIn,uint256 amountOutMinimum,address[] path,bool payerIsUser${hop})`]: {
       intent: 'Swap', fields: [
-        orZero('~.amountIn', 'Send', inToken('~.path.[0]', EARLIER), paid('~.path.[0]')), amount('~.amountOutMinimum', 'Minimum Output', '~.path.[-1]'), recipient(), payer ] } },
+        moved('~.amountIn', 'Send', of('~.path.[0]'), EARLIER, paid('~.path.[0]')), amount('~.amountOutMinimum', 'Minimum Output', '~.path.[-1]'), recipient(), payer ] } },
     '0x09': { [`(address recipient,uint256 amountOut,uint256 amountInMaximum,address[] path,bool payerIsUser${hop})`]: {
       intent: 'Swap', fields: [
-        amount('~.amountInMaximum', 'Maximum to Send', '~.path.[0]', unlimited()), amount('~.amountOut', 'Receive', '~.path.[-1]'), recipient(), payer ] } },
+        amount('~.amountInMaximum', 'Maximum to Send', '~.path.[0]', unlimited()), moved('~.amountOut', output, of('~.path.[-1]')), recipient(), payer ] } },
     '0x0a': { '(((address token,uint160 amount,uint48 expiration,uint48 nonce) details,address spender,uint256 sigDeadline) permit,bytes signature)': {
       intent: 'Approve', fields: [
         amount('~.permit.details.amount', 'Allow Spending', '~.permit.details.token', unlimited(MAX_U160)),
-        { path: '~.permit.spender', label: 'Spender', format: 'addressName', params: { types: ['eoa', 'contract'] } },
-        { path: '~.permit.details.expiration', label: 'Approval Expires', format: 'date', params: { encoding: 'timestamp' } },
+        address('~.permit.spender', 'Spender'), expiry('~.permit.details.expiration'),
       ] } },
     '0x0b': { '(address recipient,uint256 amount)': { intent: 'Wrap', fields: [
-      { path: '~.amount', label: 'Wrap', ...inNative(whole) }, recipient() ] } },
+      moved('~.amount', 'Wrap', inNative, undefined, inNative(whole)), recipient() ] } },
     '0x0c': { '(address recipient,uint256 amountMinimum)': { intent: 'Unwrap', fields: [
-      { path: '~.amountMinimum', label: 'Minimum to Receive', format: 'amount' }, recipient() ] } },
+      { path: '~.amountMinimum', label: 'Unwrap All, at Least', format: 'amount' }, recipient() ] } },
     '0x0e': { '(address owner,address token,uint256 minBalance)': { intent: 'Check', fields: [
-      amount('~.minBalance', 'Require Balance of', '~.token'), { path: '~.owner', label: 'Owner', format: 'addressName', params: { types: ['eoa', 'contract'] } } ] } },
+      amount('~.minBalance', 'Require Balance of', '~.token'), v23 ? recipient('~.owner', 'Owner') : address('~.owner', 'Owner') ] } },
     '0x10': { '(bytes actions,bytes[] params)': { intent: 'Swap', fields: [
       { path: '~.params.[]', label: 'Pool action', switch: { expression: { path: '~.actions.[]' }, cases: actions } },
     ] } },
     '0x03': { '(((address token,uint160 amount,uint48 expiration,uint48 nonce)[] details,address spender,uint256 sigDeadline) permit,bytes signature)': {
       intent: 'Approve', fields: [
-        amount('~.permit.details.[].amount', 'Allow Spending', '~.permit.details.[].token', unlimited(MAX_U160)),
-        { path: '~.permit.spender', label: 'Spender', format: 'addressName', params: { types: ['eoa', 'contract'] } },
-        { path: '~.permit.details.[].expiration', label: 'Approval Expires', format: 'date', params: { encoding: 'timestamp' } },
+        // for each token its amount, then when that ends
+        { path: '~.permit.details.[]', fields: [ amount('amount', 'Allow Spending', 'token', unlimited(MAX_U160)), expiry('expiration') ] },
+        address('~.permit.spender', 'Spender'),
       ] } },
-    // every `from` must be the caller, or the router reverts (FromAddressIsNotOwner)
+    // Every `from` must be the caller, or the router reverts (FromAddressIsNotOwner). Until 2.3 each `to` goes to
+    // Permit2 as it is.
     '0x0d': { '((address from,address to,uint160 amount,address token)[] transfers)': { intent: 'Send', fields: [
-      amount('~.transfers.[].amount', 'Send', '~.transfers.[].token'), recipient('~.transfers.[].to') ] } },
-    '0x13': { '((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) poolKey,uint160 sqrtPriceX96)': { intent: 'Create pool', fields: [
-      { path: '~.poolKey.currency0', label: 'Token', format: 'addressName', params: { types: ['token'] } },
-      { path: '~.poolKey.currency1', label: 'Token', format: 'addressName', params: { types: ['token'] } },
-      hook('~.poolKey.hooks'),
+      { path: '~.transfers.[]', fields: [ moved('amount', 'Send', of('token')), v23 ? recipient('to') : address('to', 'Recipient') ] } ] } },
+    '0x13': { [`(${POOL},uint160 sqrtPriceX96)`]: { intent: 'Create pool', fields: [
+      poolToken('~.poolKey.currency0'), poolToken('~.poolKey.currency1'), hook('~.poolKey.hooks'),
       { path: '~.sqrtPriceX96', label: 'Starting Price (sqrt, Q96)', format: 'raw' },
     ] } },
     // Moving a v3 position to v4. The router only lets through permit (0x11), then decreaseLiquidity, collect and
@@ -202,27 +232,34 @@ export function build(version, chainId = 1) {
       { interaction: { calleePath: '@.to', spenderPath: '@.from', signature: 'execute(bytes,bytes[])', args: [{ path: '~.commands' }, { path: '~.inputs' }] } },
     ] } },
     ...(v21 ? { '0x07': { '(address token,address recipient,uint256 portion)': { intent: 'Fee', fields: [
-      percent('~.portion', 'Fee', 16), { path: '~.token', label: 'Fee Token', format: 'addressName', params: { types: ['token'] } }, recipient('~.recipient', 'Fee Recipient') ] } } } : {}),
+      percent('~.portion', 'Fee', 16), all('Fee Taken from', whole.message, '~.token'), recipient('~.recipient', 'Fee Recipient') ] } } } : {}),
     // A deposit into the Across bridge. The router passes `depositor` and `recipient` to the pool as they are:
     // 0x…01 and 0x…02 are plain addresses here, not "the sender" and "the router". Who relays, and from when, is
     // not shown: it does not change what arrives.
     ...(v21 ? { '0x40': { '((address depositor,address recipient,address inputToken,address outputToken,uint256 inputAmount,uint256 outputAmount,uint256 destinationChainId,address exclusiveRelayer,uint32 quoteTimestamp,uint32 fillDeadline,uint32 exclusivityDeadline,bytes message,bool useNative) deposit)': {
       intent: 'Bridge', fields: [
-        { path: '~.deposit.inputAmount', label: 'Send', switch: { expression: { path: '~.deposit.useNative' }, cases: {
-          '0x01': inNative(whole),
-          '0x00': { format: 'tokenAmount', params: { tokenPath: '~.deposit.inputToken', ...whole } },
-        } } },
+        moved('~.deposit.inputAmount', 'Send', deposited, undefined, deposited(whole)),
         // Without an output token the pool picks one, and a wallet cannot say which: refused.
-        { path: '~.deposit.outputAmount', label: 'Receive on Destination', switch: { expression: { path: '~.deposit.outputToken' }, cases: {
+        { path: '~.deposit.outputAmount', label: 'Output on Destination', switch: { expression: { path: '~.deposit.outputToken' }, cases: {
           '0x00': 'reject',
           $default: { format: 'tokenAmount', params: { tokenPath: '~.deposit.outputToken', chainIdPath: '~.deposit.destinationChainId' } },
         } } },
         { path: '~.deposit.destinationChainId', label: 'Destination Chain', format: 'chainId' },
-        { path: '~.deposit.recipient', label: 'Recipient on Destination', format: 'addressName', params: { types: ['eoa', 'contract'], sources: ['local', 'ens'] } },
-        { path: '~.deposit.depositor', label: 'Refund Address', format: 'addressName', params: { types: ['eoa', 'contract'], sources: ['local', 'ens'] } },
+        address('~.deposit.recipient', 'Recipient on Destination'),
+        address('~.deposit.depositor', 'Refund Address'),
         { path: '~.deposit.fillDeadline', label: 'Refunded if Not Filled by', format: 'date', params: { encoding: 'timestamp' } },
         { path: '~.deposit.message', label: 'Message for Recipient', format: 'raw', visible: { ifNotIn: ['0x'] } },
       ] } } } : {}),
+    // 2.3 can take an amount from a contract while the call runs. The plan names that contract, so whoever wrote the plan
+    // decides what it answers.
+    ...(v23 ? {
+      '0x0f': { '(address recipient,uint256 amount)': { intent: 'Unwrap', fields: [ moved('~.amount', 'Unwrap', inNative), recipient() ] } },
+      '0x15': { '(address resolver,bytes context)': { intent: 'Read amount', fields: [
+        { path: '~.resolver', label: 'Amount Set by', format: 'addressName', params: { types: ['contract'] } },
+        { path: '~.context', label: 'Resolver data', format: 'raw', visible: { ifNotIn: ['0x'] } } ] } },
+      '0x16': { [`(${POOL})`]: { intent: 'Update pool fee', fields: [ poolToken('~.poolKey.currency0'), poolToken('~.poolKey.currency1'), hook('~.poolKey.hooks') ] } },
+      '0x17': { '(address pool)': { intent: 'Update pool fee', fields: [ { path: '~.pool', label: 'Pool', format: 'addressName', params: { types: ['contract'] } } ] } },
+    } : {}),
     $default: 'reject',
   };
   // The routers before 2.0 have no v4 and no position commands. The first one also lacks the balance check and the
@@ -241,7 +278,6 @@ export function build(version, chainId = 1) {
     { path: '#.commands.[]', label: 'Allowed to Fail', format: 'enum', params: { $ref: '$.metadata.enums.allowedToFail', mask: '0x80' }, visible: { ifNotIn: plain } },
     { path: '#.inputs.[]', label: 'Step', switch: { expression: { path: '#.commands.[]', mask }, cases } },
   ] };
-  const native = { path: '@.value', label: 'Native Amount', format: 'amount', visible: { ifNotIn: [0] } };
   return {
     $schema: SCHEMA,
     context: { $id: `Uniswap Universal Router ${version}`, contract: { deployments: chainId === 1 ? DEPLOYMENTS[version] : [] } },
@@ -250,12 +286,13 @@ export function build(version, chainId = 1) {
       ...(older ? {} : { constants: { v3PositionManager: POSITION_MANAGERS[chainId].v3, v4PositionManager: POSITION_MANAGERS[chainId].v4 } }) },
     display: { formats: {
       'execute(bytes commands,bytes[] inputs,uint256 deadline)': { $id: 'execute with deadline', intent: 'Uniswap trade',
-        fields: [native, steps, { path: '#.deadline', label: 'Valid Until', format: 'date', params: { encoding: 'timestamp' } }] },
-      'execute(bytes commands,bytes[] inputs)': { $id: 'execute', intent: 'Uniswap trade', fields: [native, steps] },
+        fields: [NATIVE_AMOUNT, steps, { path: '#.deadline', label: 'Valid Until', format: 'date', params: { encoding: 'timestamp' } }] },
+      'execute(bytes commands,bytes[] inputs)': { $id: 'execute', intent: 'Uniswap trade', fields: [NATIVE_AMOUNT, steps] },
       // The route is also signed by a third party, for hooks that ask for it. That signature limits nothing for the user.
       ...(v21 ? { 'executeSigned(bytes commands,bytes[] inputs,bytes32 intent,bytes32 data,bool verifySender,bytes32 nonce,bytes signature,uint256 deadline)': {
         $id: 'execute signed', intent: 'Uniswap trade',
-        fields: [native, steps, { path: '#.deadline', label: 'Valid Until', format: 'date', params: { encoding: 'timestamp' } }] } } : {}),
+        fields: [NATIVE_AMOUNT, steps, { path: '#.deadline', label: 'Valid Until', format: 'date', params: { encoding: 'timestamp' } }] } } : {}),
+      // Not described: 2.3's executeNested, which is for a contract that holds the pool manager open, not for a person.
     } },
   };
 }
@@ -266,11 +303,13 @@ export function build(version, chainId = 1) {
 // `unlockData`, which the contract requires to be 0x40 (strict encoding, CalldataDecoder.decodeActionsRouterParams),
 // so its single case is also a check that the contract makes. Actions on an existing position name no pool, so
 // their amounts stay raw, as in the registry's descriptor for the v3 position manager. In this contract 0x…01 is the
-// caller and 0x…02 the position manager itself.
+// caller and 0x…02 the position manager itself. The ETH sent with a call is in no argument: what no action uses or
+// sends back stays in the contract, where anybody can take it (README, point 14).
 const STRICT_HEAD = '0x' + '40'.padStart(64, '0');
 export function buildPositions(chainId = 1) {
   const raw = (path, label) => ({ path, label, format: 'raw' });
-  const ticker = (path, label = 'Token') => ({ path, label, format: 'tokenTicker' });
+  const recipient = mapped('Position manager');
+  const orZero = (path, label, zero, otherwise) => ({ path, label, ...on(path, { '0x00': zero, $default: otherwise }) });
   const position = { path: '~.tokenId', label: 'Position', format: 'nftName', params: { collectionPath: '@.to' } };
   const payer = { path: '~.payerIsUser', label: 'Paid by Caller', format: 'raw', visible: { ifNotIn: [true] } };
   const range = [raw('~.tickLower', 'Lower Tick'), raw('~.tickUpper', 'Upper Tick')];
@@ -292,15 +331,19 @@ export function buildPositions(chainId = 1) {
       position, raw('~.amount0Max', 'Max Token0 (raw)'), raw('~.amount1Max', 'Max Token1 (raw)'), hookData('~.hookData') ] } },
     '0x05': { [`(${POOL},int24 tickLower,int24 tickUpper,uint128 amount0Max,uint128 amount1Max,address owner,bytes hookData)`]: mint(false) },
     '0x0b': { '(address currency,uint256 amount,bool payerIsUser)': { intent: 'Pay', fields: [
-      orZero('~.amount', 'Pay Pool', inToken('~.currency', OWED), paid('~.currency', 'Entire balance')), payer ] } },
-    '0x0d': { '(address currency0,address currency1)': { intent: 'Pay', fields: [ticker('~.currency0'), ticker('~.currency1')] } },
-    '0x0e': { '(address currency,address recipient,uint256 amount)': { intent: 'Receive', fields: [
-      orZero('~.amount', 'Take from Pool', inToken('~.currency', AVAILABLE), inToken('~.currency')), recipient() ] } },
-    '0x11': { '(address currency0,address currency1,address recipient)': { intent: 'Receive', fields: [ticker('~.currency0'), ticker('~.currency1'), recipient()] } },
-    '0x12': { '(address currency)': { intent: 'Settle', fields: [ticker('~.currency')] } },
-    // what is owed is given up when it is this amount or less
-    '0x13': { '(address currency,uint256 amountMax)': { intent: 'Receive', fields: [amount('~.amountMax', 'Forfeit if at Most', '~.currency', unlimited())] } },
-    '0x14': { '(address currency,address to)': { intent: 'Collect', fields: [ticker('~.currency', 'Collect All'), recipient('~.to')] } },
+      orZero('~.amount', 'Pay Pool', inToken('~.currency', words(OWED)), paid('~.currency', 'Entire balance')), payer ] } },
+    // the caller pays what is owed, whatever it is
+    '0x0d': { '(address currency0,address currency1)': { intent: 'Pay', fields: [0, 1].map((k) => all('Pay Pool', OWED, `~.currency${k}`)) } },
+    '0x0e': { '(address currency,address recipient,uint256 amount)': { intent: 'Take', fields: [
+      orZero('~.amount', 'Take from Pool', inToken('~.currency', words(AVAILABLE)), inToken('~.currency')), recipient() ] } },
+    '0x11': { '(address currency0,address currency1,address recipient)': { intent: 'Take', fields: [
+      ...[0, 1].map((k) => all('Take from Pool', AVAILABLE, `~.currency${k}`)), recipient() ] } },
+    // the caller pays, or is paid
+    '0x12': { '(address currency)': { intent: 'Settle', fields: [all('Pay or Take', 'All that is open in', '~.currency')] } },
+    // the caller is paid, unless it is this amount or less: it is then given up
+    '0x13': { '(address currency,uint256 amountMax)': { intent: 'Take', fields: [
+      all('Take from Pool', AVAILABLE, '~.currency'), amount('~.amountMax', 'Forfeit if at Most', '~.currency', unlimited())] } },
+    '0x14': { '(address currency,address to)': { intent: 'Collect', fields: [all('Collect', 'Entire balance', '~.currency'), recipient('~.to')] } },
     '0x15': { '(uint256 amount)': { intent: 'Wrap', fields: [wrapped('Wrap')] } },
     '0x16': { '(uint256 amount)': { intent: 'Unwrap', fields: [wrapped('Unwrap')] } },
     $default: 'reject',
@@ -311,6 +354,7 @@ export function buildPositions(chainId = 1) {
     metadata: { owner: 'Uniswap Labs', contractName: 'PositionManager', info: { url: 'https://uniswap.org/' } },
     display: { formats: {
       'modifyLiquidities(bytes unlockData,uint256 deadline)': { $id: 'modify liquidities', intent: 'Manage liquidity', fields: [
+        NATIVE_AMOUNT,
         { path: '#.unlockData', switch: { expression: { path: '#.unlockData.[0:32]' }, cases: {
           [STRICT_HEAD]: { '(bytes actions,bytes[] params)': { fields: [
             { path: '~.params.[]', label: 'Step', switch: { expression: { path: '~.actions.[]' }, cases: actions } },
@@ -324,6 +368,6 @@ export function buildPositions(chainId = 1) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   fs.mkdirSync('descriptors', { recursive: true });
-  for (const v of ['1.0', '1.2', '2.0', '2.1']) fs.writeFileSync(`descriptors/universal-router-${v}.json`, JSON.stringify(build(v), null, 2) + '\n');
+  for (const v of VERSIONS) fs.writeFileSync(`descriptors/universal-router-${v}.json`, JSON.stringify(build(v), null, 2) + '\n');
   fs.writeFileSync('descriptors/v4-position-manager.json', JSON.stringify(buildPositions(), null, 2) + '\n');
 }

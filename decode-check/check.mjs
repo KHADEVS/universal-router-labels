@@ -61,7 +61,7 @@ for (const [chainId, txs] of samples) {
 const met = [...types.values()].reduce((n, t) => n + t.inputs.size, 0);
 const suite = json('cases/built-to-mislead.json');
 const called = Object.fromEntries(Object.entries(suite.environment.descriptorsOfCalledContracts).map(([a, f]) => [a, json(f)]));
-for (const c of suite.cases) collect(build(c.router), { ...c.tx, value: BigInt(c.tx.value) }, { native: suite.environment.native, token: () => null, descriptor: (a) => called[a] });
+for (const c of suite.cases) collect(c.router ? build(c.router) : called[c.tx.to], { ...c.tx, value: BigInt(c.tx.value) }, { native: suite.environment.native, token: () => null, descriptor: (a) => called[a] });
 hook.seen = null;
 const list = [...types.values()].sort((a, b) => (canonical(a.params) < canonical(b.params) ? -1 : 1));
 

@@ -75,8 +75,9 @@ function customEncoding(params, hexValue) {
 }
 
 // --- paths ------------------------------------------------------------------------------------------------------
-// #. = function arguments, ~. = payload of the current case, @. = transaction. `.[]` and `.[i]` select elements of a
-// list, or bytes of a byte string, each read as an unsigned integer. `.[a:b]` is a slice, still a byte string there.
+// #. = function arguments, ~. = payload of the current case, @. = transaction. A path without a root starts from the
+// element of the group it is in. `.[]` and `.[i]` select elements of a list, or bytes of a byte string, each read as an
+// unsigned integer. `.[a:b]` is a slice, still a byte string there.
 const SLICE = /^(-?\d*):(-?\d*)$/;
 const isSlice = (path) => SLICE.test(path.match(/\.\[([^\]]*)\]$/)?.[1] ?? '');
 const isBytes = (v) => typeof v === 'string' && /^0x([0-9a-f]{2})*$/i.test(v);
@@ -95,7 +96,7 @@ function resolve(path, scope) {
   else if (path.startsWith('~.')) [root, rest] = [scope.local, path.slice(2)];
   else if (path.startsWith('@.')) [root, rest] = [scope.tx, path.slice(2)];
   else if (path.startsWith('$.')) [root, rest] = [scope.descriptor, path.slice(2)]; // a constant of the descriptor
-  else [root, rest] = [scope.local ?? scope.args, path];
+  else [root, rest] = [scope.here ?? scope.local ?? scope.args, path];
   let vals = [root];
   for (const part of rest.split('.')) {
     const m = part.match(/^\[(.*)\]$/);
@@ -130,7 +131,7 @@ function format(f, value, scope, env) {
       // a token on another chain is looked up there
       const chain = p.chainId ?? (p.chainIdPath ? read(p.chainIdPath, scope) : undefined);
       const meta = token === p.nativeCurrencyAddress?.toLowerCase() ? env.native : env.token(token, chain === undefined ? undefined : Number(chain));
-      const symbol = meta?.symbol ?? `(unknown token ${token})`;
+      const symbol = meta?.symbol || `(unknown token ${token})`; // a token can call itself nothing at all
       if (p.threshold && value >= BigInt(p.threshold)) return `${p.message} ${symbol}`;
       return `${units(value, meta?.decimals ?? 0)} ${symbol}`;
     }
@@ -142,9 +143,6 @@ function format(f, value, scope, env) {
       // a flag for "the sender of this call": in a call the router forwards, that sender is the router
       if (p.senderAddress?.some((x) => x.toLowerCase() === a)) a = scope.tx.from.toLowerCase();
       if (env.registry) return getAddress(a);
-      // 0x…02 is "this contract" only where the contract maps recipient flags, which are the fields that also map
-      // 0x…01. Not expressible today, see README.
-      if (p.senderAddress && a === '0x0000000000000000000000000000000000000002') a = scope.tx.to.toLowerCase();
       if (a === scope.names.you) return 'You';
       if (a === scope.names.router) return 'Uniswap router';
       if (p.types?.includes('token') && env.token(a)) return env.token(a).symbol;
@@ -176,8 +174,10 @@ function key(value) {
 function show(fields, scope, env, out) {
   for (const f of fields) {
     if (f.iteration !== undefined) { bundle(f, scope, env, out); continue; }
+    if (f.fields) { group(f, scope, env, out); continue; }
     if (f.format === 'customEncoding') { if (f.visible !== undefined) refuse(NOT_READ); continue; } // decoded before the fields, see prepare()
     if (f.interaction) { interaction(f, scope, env, out); continue; }
+    if (f.value !== undefined) { constant(f, scope, env, out); continue; }
     const value = resolve(f.path, scope);
     if (!Array.isArray(value)) { showValue(f, value, scope, env, out); continue; }
     const step = (at) => ({ ...scope, step: { at, of: value.length } });
@@ -187,6 +187,17 @@ function show(fields, scope, env, out) {
 }
 // allowed by the draft, not needed by these descriptors, so not read here
 const NOT_READ = 'visible on a field that is a switch, an interaction or a custom encoding';
+// A field that looks nothing up. Here always the integer 0 with a `tokenAmount`, whose message says what happens to the token.
+function constant(f, scope, env, out) {
+  if (f.path !== undefined || f.switch || f.visible !== undefined || !Number.isInteger(f.value)) refuse('a constant of this kind');
+  out.push({ label: f.label, value: format(f, BigInt(f.value), scope, env) });
+}
+// A group with a path shows its fields for the first element of a list, then for the second.
+function group(f, scope, env, out) {
+  if (!f.path?.endsWith('.[]') || f.label !== undefined) refuse('a group of this kind');
+  const list = resolve(f.path, scope);
+  list.forEach((here, at) => show(f.fields, { ...scope, here, step: { at, of: list.length } }, env, out));
+}
 // The value of a field, or one element of the list that its path selects.
 function showValue(f, v, scope, env, out) {
   if (f.switch) { if (f.visible !== undefined) refuse(NOT_READ); showCase(pick(f.switch, scope), v, f, scope, env, out); return; }
@@ -230,15 +241,17 @@ function pick(sw, scope) {
   return c;
 }
 // What a case does with its payload: decode it as a tuple and show the case's fields, show it with a format, show it
-// with the descriptor of the contract it calls, or choose again with a second switch. A tuple case without an intent
-// adds its fields where the switch is. The other cases decode nothing: their paths resolve where the switch is.
+// with the descriptor of the contract it calls, say it with a label, or choose again with a second switch. A tuple case
+// without an intent adds its fields where the switch is. The other cases decode nothing: their paths resolve where the
+// switch is.
 function showCase(c, payload, f, scope, env, out) {
+  if (c.label !== undefined) { out.push({ label: f.label, value: c.label }); return; }
   if (c.switch) { showCase(pick(c.switch, scope), payload, f, scope, env, out); return; }
   if (c.format === 'calldata') { out.push({ ...embedded(c.params, payload, scope, env), group: f.label }); return; }
   if (c.format) { out.push({ label: f.label, value: format({ ...f, ...c }, payload, scope, env) }); return; }
   const [signature, spec] = Object.entries(c)[0];
   if (!signature.startsWith('(') || !spec.fields) refuse('case ' + signature);
-  const inner = { ...scope, local: decodeTuple(ParamType.from(`tuple${signature}`).components, payload) };
+  const inner = { ...scope, here: undefined, local: decodeTuple(ParamType.from(`tuple${signature}`).components, payload) };
   prepare(spec.fields, inner.local);
   if (spec.intent === undefined) { show(spec.fields, inner, env, out); return; }
   const step = []; show(spec.fields, inner, env, step);
@@ -259,8 +272,8 @@ function embedded(params, payload, scope, env) {
   const descriptor = env.descriptor?.(callee);
   if (!descriptor) refuse('no descriptor for the contract called, ' + callee);
   if ((scope.depth ?? 0) >= MAX_DEPTH) refuse('calls nested too deep');
-  // The router is the caller. With command 0x14 it also sends all the ETH it holds, which is in no argument: the
-  // descriptor of the v4 position manager shows no value, so none is given here.
+  // The router is the caller. With command 0x14 it also sends all the ETH it holds. That is in no argument, so the
+  // descriptor cannot say it (`amountPath`), and the call is shown without a value (README, point 8).
   const r = render(descriptor, { from: scope.tx.to, to: callee, value: 0n, input: payload }, env, { names: scope.names, depth: (scope.depth ?? 0) + 1 });
   return { label: r.intent, steps: r.fields };
 }
@@ -286,7 +299,7 @@ function interaction(f, scope, env, out) {
   // carries no value, and its sender is the contract that makes it.
   const value = i.amountPath ? BigInt(read(i.amountPath, scope)) : BigInt(i.amount ?? 0);
   const from = i.spenderPath ? read(i.spenderPath, scope) : i.spender ?? scope.tx.to;
-  const inner = { ...scope, tx: { ...scope.tx, value, from }, args, local: undefined, step: undefined, depth: (scope.depth ?? 0) + 1 };
+  const inner = { ...scope, tx: { ...scope.tx, value, from }, args, local: undefined, here: undefined, step: undefined, depth: (scope.depth ?? 0) + 1 };
   prepare(found[1].fields, inner.args);
   show(found[1].fields, inner, env, out);
 }

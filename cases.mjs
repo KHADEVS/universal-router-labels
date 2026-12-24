@@ -22,8 +22,10 @@ for (const file of files) {
   };
   for (const c of suite.cases) {
     total++;
+    // without a router, the call goes straight to one of those contracts
+    const d = c.router ? descriptor(c.router) : called[c.tx.to.toLowerCase()];
     let got;
-    try { got = { display: flat(render(descriptor(c.router), { ...c.tx, value: BigInt(c.tx.value) }, env)) }; }
+    try { got = { display: flat(render(d, { ...c.tx, value: BigInt(c.tx.value) }, env)) }; }
     catch (err) { if (!(err instanceof Refused)) throw err; got = { refused: true }; }
     const ok = c.refused ? got.refused === true : JSON.stringify(got.display) === JSON.stringify(c.display);
     if (!ok) { wrong++; console.log(`WRONG ${file}: ${c.name}\n  expected ${JSON.stringify(c.refused ? 'refused' : c.display)}\n  got      ${JSON.stringify(got.refused ? 'refused' : got.display)}`); }

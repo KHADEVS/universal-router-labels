@@ -63,9 +63,9 @@
         "Recipient: Uniswap router",
         "Paid by you: false",
         "Fee: 0.25%",
-        "Fee Token: USDC",
+        "Fee Taken from: Entire router balance USDC",
         "Fee Recipient: 0xfEE0000000000000000000000000000000000fee",
-        "Collect at Least: 0.00099 USDC",
+        "Collect All, at Least: 0.00099 USDC",
         "Recipient: You",
         "Valid Until: 2100-01-01 00:00 UTC"
       ]
@@ -109,9 +109,9 @@
         "Recipient: Uniswap router",
         "Paid by you: false",
         "Fee: 99%",
-        "Fee Token: USDC",
+        "Fee Taken from: Entire router balance USDC",
         "Fee Recipient: 0xBAd0000000000000000000000000000000000Bad",
-        "Collect at Least: 0 USDC",
+        "Collect All, at Least: 0 USDC",
         "Recipient: You",
         "Valid Until: 2100-01-01 00:00 UTC"
       ]
@@ -135,7 +135,7 @@
         "Recipient: Uniswap router",
         "Paid by you: false",
         "Allowed to Fail: Yes, the rest may continue",
-        "Collect at Least: 1000 USDC",
+        "Collect All, at Least: 1000 USDC",
         "Recipient: You",
         "Valid Until: 2100-01-01 00:00 UTC"
       ]

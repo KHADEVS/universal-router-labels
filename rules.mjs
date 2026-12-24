@@ -3,6 +3,7 @@
 //   - a decoded entry is shown or explicitly hidden, and it is not shown in two ways;
 //   - `.[]` in `params`, `switch` or `interaction` is the element at the position being shown, so the field, or one
 //     that contains it, has to show a list;
+//   - a bundle contains no other bundle;
 //   - two keys of a `switch` do not match the same value;
 //   - `$index` does not exist any more.
 
@@ -41,7 +42,7 @@ export function problems(descriptor) {
     } else if (node.type === 'sequence' && isComplex(node.element)) entries(node.element, `${path}.[]`, false, shown, where);
   }
 
-  function dispatch(sw, where, inList) {
+  function dispatch(sw, where, inList, inBundle = false) {
     const e = sw.expression, path = typeof e === 'string' ? e : e.path;
     if (path?.includes('.[]') && !inList) found.push(`${where}: ${path} is read outside a list`);
     const bytes = /:\d*\]$/.test(path ?? '');
@@ -50,25 +51,26 @@ export function problems(descriptor) {
     for (const [k, c] of Object.entries(sw.cases)) {
       const at = `${where} > ${k}`;
       if (typeof c === 'string') continue;
-      if (c.switch) dispatch(c.switch, at, inList);
+      if (c.switch) dispatch(c.switch, at, inList, inBundle);
       else if (c.format === 'customEncoding') entries(c.params, '', false, [], at);
       else if (c.format) params(c.params, at, inList);
-      else for (const spec of Object.values(c)) if (spec?.fields) walk(spec.fields, at, inList);
+      else for (const spec of Object.values(c)) if (spec?.fields) walk(spec.fields, at, inList, inBundle);
     }
   }
   const params = (p, where, inList) => { if (!inList) for (const s of strings(p)) if (s.includes('.[]')) found.push(`${where}: ${s} is read outside a list`); };
 
-  function walk(fields, where, inList) {
+  function walk(fields, where, inList, inBundle = false) {
     const shown = shownPaths(fields);
     for (const f of fields) {
-      const at = `${where} > ${f.path ?? f.label ?? 'field'}`, here = inList || f.iteration === 'bundled' || !!f.path?.includes('.[]');
+      const at = `${where} > ${f.path ?? f.label ?? 'field'}`, bundle = f.iteration === 'bundled', here = inList || bundle || !!f.path?.includes('.[]');
+      if (bundle && inBundle) found.push(`${at}: a bundle inside a bundle`);
       if (f.format === 'customEncoding') {
         entries(f.params, anyElement(f.path), false, shown, where);
         if (f.params.type === 'sequence' && !isComplex(f.params.element) && f.visible !== 'never' && !shown.includes(`${anyElement(f.path)}.[]`)) found.push(`${at}: its elements are neither shown nor hidden`);
       } else params(f.params, at, here);
       params(f.interaction, at, here);
-      if (f.switch) dispatch(f.switch, at, here);
-      if (f.fields) walk(f.fields, at, here);
+      if (f.switch) dispatch(f.switch, at, here, inBundle || bundle);
+      if (f.fields) walk(f.fields, at, here, inBundle || bundle);
     }
   }
   for (const [signature, spec] of Object.entries(descriptor.display?.formats ?? {})) {
