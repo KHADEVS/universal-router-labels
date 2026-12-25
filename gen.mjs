@@ -235,19 +235,24 @@ export function build(version, chainId = 1) {
     ...(v21 ? { '0x07': { '(address token,address recipient,uint256 portion)': { intent: 'Fee', fields: [
       percent('~.portion', 'Fee', 16), all('Fee Taken from', whole.message, '~.token'), recipient('~.recipient', 'Fee Recipient') ] } } } : {}),
     // A deposit into the Across bridge. The router passes `depositor` and `recipient` to the pool as they are:
-    // 0x…01 and 0x…02 are plain addresses here, not "the sender" and "the router". Who relays, and from when, is
-    // not shown: it does not change what arrives.
+    // 0x…01 and 0x…02 are plain addresses here, not "the sender" and "the router". The depositor owns the deposit:
+    // it is refunded if nobody fills it, and until then its signature gives the deposit another recipient and
+    // another amount (SpokePool.fillRelayWithUpdatedDeposit). "Refund Address" said half of that. Its label is now
+    // the one of the registry's file for the Across pool (registry/across/calldata-Ethereum_SpokePool.json).
+    // Who relays, and from when, is not shown: when the signer is the depositor, a relayer can only make the deposit
+    // wait until the date of the refund (README, point 18).
     ...(v21 ? { '0x40': { '((address depositor,address recipient,address inputToken,address outputToken,uint256 inputAmount,uint256 outputAmount,uint256 destinationChainId,address exclusiveRelayer,uint32 quoteTimestamp,uint32 fillDeadline,uint32 exclusivityDeadline,bytes message,bool useNative) deposit)': {
       intent: 'Bridge', fields: [
         moved('~.deposit.inputAmount', 'Send', deposited, undefined, deposited(whole)),
-        // Without an output token the pool picks one, and a wallet cannot say which: refused.
+        // Without an output token a wallet cannot say what arrives: refused. The pool on Mainnet reverts such a deposit
+        // (InvalidOutputToken, simulated), so no call that works is lost.
         { path: '~.deposit.outputAmount', label: 'Output on Destination', switch: { expression: { path: '~.deposit.outputToken' }, cases: {
           '0x00': 'reject',
           $default: { format: 'tokenAmount', params: { tokenPath: '~.deposit.outputToken', chainIdPath: '~.deposit.destinationChainId' } },
         } } },
         { path: '~.deposit.destinationChainId', label: 'Destination Chain', format: 'chainId' },
         address('~.deposit.recipient', 'Recipient on Destination'),
-        address('~.deposit.depositor', 'Refund Address'),
+        address('~.deposit.depositor', 'Depositor (gets refund, can change recipient and amount)'),
         { path: '~.deposit.fillDeadline', label: 'Refunded if Not Filled by', format: 'date', params: { encoding: 'timestamp' } },
         { path: '~.deposit.message', label: 'Message for Recipient', format: 'raw', visible: { ifNotIn: ['0x'] } },
       ] } } } : {}),
@@ -320,10 +325,11 @@ export function buildPositions(chainId = 1) {
   const range = [raw('~.tickLower', 'Lower Tick'), raw('~.tickUpper', 'Upper Tick')];
   // 0: as much as the position manager owes the pool in the other form, wrapped or not
   const wrapped = (label) => orZero('~.amount', label, inNative(words('As much as is owed, in')), inNative({ threshold: WHOLE_BALANCE, message: 'Entire balance' }));
+  // Two pools of the same pair can differ by their fee alone, and the fee is what the position earns: it is shown.
   const mint = (liquidity) => ({ intent: 'Create position', fields: [
     ...[0, 1].map((k) => amount(`~.amount${k}Max`, 'Maximum to Send', `~.poolKey.currency${k}`, unlimited(MAX_U128))),
     ...(liquidity ? [raw('~.liquidity', 'Liquidity')] : []), ...range,
-    recipient('~.owner', 'Position Owner'), hook('~.poolKey.hooks'), hookData('~.hookData') ] });
+    recipient('~.owner', 'Position Owner'), poolFee('~.poolKey.fee'), hook('~.poolKey.hooks'), hookData('~.hookData') ] });
   const actions = {
     '0x00': { '(uint256 tokenId,uint256 liquidity,uint128 amount0Max,uint128 amount1Max,bytes hookData)': { intent: 'Add liquidity', fields: [
       position, raw('~.liquidity', 'Liquidity to Add'), raw('~.amount0Max', 'Max Token0 (raw)'), raw('~.amount1Max', 'Max Token1 (raw)'), hookData('~.hookData') ] } },

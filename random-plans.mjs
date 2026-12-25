@@ -2,10 +2,16 @@
 // Nothing is signed or sent, and the balances exist in the simulated state only. This file knows nothing of the
 // descriptors: it reads the lines as a person does. For every plan that succeeds:
 //   1. each token that leaves the signer, ETH included, is in a line that says the signer pays, and no more of it leaves
-//      than those lines allow;
-//   2. whoever receives something is shown with that token, and never gets more than an exact amount says;
+//      than those lines allow. A line that pays "everything owed" allows what the other lines leave to be paid in that
+//      token: the input of a v4 swap, the maximum of a new position, what is taken from the pool;
+//   2. whoever receives something is shown with that token, and never gets more than an exact amount says. A fee is no
+//      more than the share shown of what it can be taken from: all that the router held and was sent in that token,
+//      or all of it that left the pool manager;
 //   3. what a line promises to somebody is delivered, unless its step is said to be allowed to fail;
-//   4. a position that is made, moved or closed is shown, with its new owner, and so are a new operator and a new pool.
+//   4. a position that is made, moved or closed is shown, with its new owner, and a new one with its range and the fee
+//      of the pool that its liquidity went into; so are a new operator and a new pool;
+//   5. an Across deposit is shown with the depositor, the recipient, the output, the chain and the date of refund that
+//      the pool records.
 // And no plan is refused, whether it succeeds or not, since all of them are made of commands that are described.
 //
 //   node random-plans.mjs <1.0 | 1.2 | 2.0 | 2.1.1 | 2.1.2 | 2.3.1 | manager> [plans] [seed]
@@ -216,10 +222,10 @@ function step(depth) {
     case 0x14: return [k | mayFail(30), positionCall()];
     case 0x15: { const x = pick(USDC, DAI, WETH); return [k | mayFail(20), enc(['address', 'bytes'], [RESOLVER, toBeHex(chance(85) ? usual(x) : 0n, 32)])]; }
     case 0x21: return [k | mayFail(50), enc(['bytes', 'bytes[]'], plan(depth + 1))];
-    case 0x40: { // to USDC or WETH on Base
-      const native = chance(30), x = native ? WETH : pick(USDC, WETH), n = orRead(pick(usual(x), WHOLE));
-      return [k, enc(['(address,address,address,address,uint256,uint256,uint256,address,uint32,uint32,uint32,bytes,bool)'], [[SIGNER, pick(SIGNER, S1), x, x === USDC ? '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913' : '0x4200000000000000000000000000000000000006',
-        n, usual(x), 8453n, ETH, NOW - 60, NOW + 3600, 0, '0x', native]])];
+    case 0x40: { // to USDC or WETH on Base, for anybody, owned by anybody, with or without a relayer of its own
+      const native = chance(30), x = native ? WETH : pick(USDC, WETH), n = orRead(pick(usual(x), WHOLE)), relayer = pick(ETH, ETH, S2);
+      return [k, enc(['(address,address,address,address,uint256,uint256,uint256,address,uint32,uint32,uint32,bytes,bool)'], [[pick(SIGNER, SIGNER, S1, FLAG1), pick(SIGNER, S1, FLAG2), x, x === USDC ? '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913' : '0x4200000000000000000000000000000000000006',
+        n, usual(x), 8453n, relayer, NOW - 60, NOW + 3600 + rnd(600), relayer === ETH ? 0 : pick(600, NOW + 3600), '0x', native]])];
     }
   }
 }
@@ -232,12 +238,13 @@ function plan(depth = 0) {
 // --- the simulated state ----------------------------------------------------------------------------------------
 const word = (v) => toBeHex(v, 32), mapped = (k, slot) => keccak256(concat([zeroPadValue(k, 32), typeof slot === 'number' ? word(slot) : slot]));
 const SLOTS = { [USDC]: [9, 10], [DAI]: [2, 3], [WETH]: [3, 4] }; // of the balances and the allowances
+const HELD = { ETH: 5n * 10n ** 17n, [USDC]: 40_000n * UNIT[USDC], [DAI]: 40_000n * UNIT[DAI], [WETH]: 4n * UNIT[WETH] }; // by the contract that is called, before the call
 function state() {
   const permits = {}, o = { [SIGNER]: { balance: toQuantity(100n * 10n ** 18n) }, [S1]: { balance: '0x1' }, [S2]: { balance: '0x1' }, [MAKER]: { balance: toQuantity(10n ** 19n) },
-    [MANAGER]: { balance: toQuantity(3n * 10n ** 17n) }, [TO]: { balance: toQuantity(5n * 10n ** 17n) }, [RESOLVER]: { code: RESOLVER_CODE }, [PERMIT2]: { stateDiff: permits } };
+    [MANAGER]: { balance: toQuantity(3n * 10n ** 17n) }, [TO]: { balance: toQuantity(HELD.ETH) }, [RESOLVER]: { code: RESOLVER_CODE }, [PERMIT2]: { stateDiff: permits } };
   for (const [t, [balances, allowances]] of Object.entries(SLOTS)) {
     const hold = (dollars, inWeth) => word(t === WETH ? (dollars * UNIT[t]) / inWeth : dollars * UNIT[t]);
-    o[t] = { stateDiff: { [mapped(SIGNER, balances)]: hold(100_000n, 1000n), [mapped(MAKER, balances)]: hold(100_000n, 1000n), [mapped(MANAGER, balances)]: hold(500n, 1000n), [mapped(TO, balances)]: hold(40_000n, 10_000n),
+    o[t] = { stateDiff: { [mapped(SIGNER, balances)]: hold(100_000n, 1000n), [mapped(MAKER, balances)]: hold(100_000n, 1000n), [mapped(MANAGER, balances)]: hold(500n, 1000n), [mapped(TO, balances)]: word(HELD[t]),
       ...Object.fromEntries([SIGNER, MAKER].map((a) => [mapped(PERMIT2, mapped(a, allowances)), word(MAX256)])) } };
     for (const [owner, spender] of [[SIGNER, TO], [SIGNER, MANAGER], [MAKER, MANAGER]]) permits[mapped(spender, mapped(t, mapped(owner, 1)))] = word((FAR << 160n) | MAX160);
   }
@@ -259,6 +266,12 @@ const BROKEN = {
   target: swapText('"label":"Target Output"', '"label":"Exact Output"'),
   'who takes': swapText('"path":"~.recipient","label":"Recipient"', '"path":"~.recipient","label":"To"'),
   'pool fee': swapText('"decimals":4,', '"decimals":6,'),
+  'fee of a position': swapText('"path":"~.poolKey.fee","label":"Pool Fee"', '"path":"~.poolKey.tickSpacing","label":"Pool Fee"'), // its tick spacing, read as a fee
+  'range of a position': swapText('"path":"~.tickLower","label":"Lower Tick"', '"path":"~.tickUpper","label":"Lower Tick"'), // its upper end, shown as the lower one too
+  'token of a position': swapText('"tokenPath":"~.poolKey.currency1"', '"tokenPath":"~.poolKey.currency0"'), // of a new one: the maximum of its second token, shown in the first
+  'share of a fee': (s) => s.replaceAll('"base":"%","decimals":2,', '"base":"%","decimals":4,').replaceAll('"base":"%","decimals":16,', '"base":"%","decimals":18,'), // a hundredth of what is taken
+  'which chain': swapText('"path":"~.deposit.destinationChainId","label":"Destination Chain"', '"path":"~.deposit.quoteTimestamp","label":"Destination Chain"'), // of an Across deposit
+  'whose deposit': swapText('"path":"~.deposit.depositor"', '"path":"~.deposit.recipient"'), // of an Across deposit: its recipient, shown as its depositor
   'a part': swapText(',"operation":"DELEGATECALL"', ''), // of a multicall: its caller is then the contract
   'new owner': swapText('"path":"#.to","label":"Recipient"', '"path":"#.to","label":"To"'),
   operator: swapText('"label":"Operator"', '"label":"Spender"'),
@@ -278,31 +291,41 @@ function steps(title, fields, out = [], mayFail = false) {
   if (lines.length) out.push({ title, lines, mayFail });
   return out;
 }
-const PAID = /^(Send|Maximum to Send|Pay Pool|Pay or Take|Native Amount)$/, NO_LIMIT = /^(Unlimited|Everything owed in|All that is open in|Any amount read on chain, in)$/;
+const PAID = /^(Send|Maximum to Send|Pay Pool|Pay or Take|Native Amount)$/, NO_LIMIT = /^(Unlimited|Any amount read on chain, in)$/, OWED = /^(Everything owed in|All that is open in)$/;
 const amountIn = ({ label, value }) => { const m = value.match(/^(.+) (0x[0-9a-f]{40}|ETH)$/); return m && { label, words: m[1], token: m[2], n: /^\d+$/.test(m[1]) ? BigInt(m[1]) : null }; };
+// The share that a line such as "Fee: 0.25%" shows, as a fraction.
+const share = (lines) => { const m = lines.find((l) => l.label === 'Fee')?.value.match(/^(\d+)(?:\.(\d+))?%$/); return m && [BigInt(m[1] + (m[2] ?? '')), 10n ** BigInt((m[2] ?? '').length + 2)]; };
 const person = (v) => ({ You: SIGNER, 'Uniswap router': TO, 'Position manager': MANAGER, 'Native currency': ETH, Nobody: ETH })[v] ?? v.toLowerCase();
 function differences(shown, moved) {
-  let sent = false; const found = [], allowed = {}, most = {}, promised = {}, add = (o, k, n) => { o[k] = o[k] === Infinity || n === Infinity ? Infinity : (o[k] ?? 0n) + n; };
+  let sent = false, unnamed = false; const found = [], allowed = {}, owed = {}, settled = new Set(), most = {}, promised = {}, add = (o, k, n) => { o[k] = o[k] === Infinity || n === Infinity ? Infinity : (o[k] ?? 0n) + n; };
   for (const { lines, mayFail } of shown) {
     const byContract = lines.some((l) => /^Paid by/.test(l.label) && l.value === 'false'), swap = lines.some((l) => / Output$/.test(l.label));
     const debt = swap && !lines.some((l) => l.label === 'Recipient'); // a v4 swap: another step says who pays, and who gets the output
     let amounts = []; // since the last recipient: in a batch, each amount comes before its own
     for (const l of lines) {
       if (l.label === 'Native Amount') { if (sent) continue; sent = true; } // each part of a multicall shows it again, and it is sent once
-      const a = amountIn(l);
+      if (/^Max Token[01] \(raw\)$/.test(l.label)) unnamed = true; // liquidity added to a position: the call does not hold its tokens
+      const a = amountIn(l), limit = a && (a.n ?? (NO_LIMIT.test(a.words) ? Infinity : 0n));
       if (a) amounts.push(a);
-      if (a && PAID.test(l.label) && !byContract && !debt) add(allowed, a.token, a.n ?? (NO_LIMIT.test(a.words) ? Infinity : 0n));
+      // What a step leaves to be paid, by the step that pays everything owed: the input of a v4 swap, what is taken from the pool.
+      if (a && (debt ? PAID.test(l.label) : l.label === 'Take from Pool')) add(owed, a.token, limit);
+      if (a && PAID.test(l.label) && !byContract && !debt) OWED.test(a.words) ? settled.add(a.token) : add(allowed, a.token, limit);
       if (a && l.label === 'Minimum to Receive') { add(most, `${SIGNER} ${a.token}`, Infinity); if (!mayFail) add(promised, `${SIGNER} ${a.token}`, a.n); }
       if (!/Recipient$/.test(l.label)) continue;
-      for (const { label, token, n } of amounts) {
+      for (const { label, words, token, n } of amounts) {
         if (swap && PAID.test(label)) continue; // what a swap sends does not go to its recipient
         const key = `${person(l.value)} ${label === 'Wrap' ? WETH : token}`;
+        if (label === 'Fee Taken from' && share(lines)) { // of what the router holds, or of what the pool manager owes it
+          const [part, whole] = share(lines), from = words === 'All available' ? moved.out[POOL_MANAGER]?.[token] ?? 0n : (HELD[token] ?? 0n) + (moved.in[TO]?.[token] ?? 0n);
+          add(most, key, (from * part + whole - 1n) / whole); continue;
+        }
         add(most, key, n !== null && !swap && /^(Send|Take from Pool|Wrap|Unwrap)$/.test(label) ? n : Infinity);
         if (n !== null && !mayFail && label !== 'Target Output') add(promised, key, n);
       }
       amounts = [];
     }
   }
+  for (const token of settled) add(allowed, token, unnamed ? Infinity : owed[token] ?? 0n);
   for (const [token, n] of Object.entries(moved.out[SIGNER] ?? {})) if (n && !(allowed[token] === Infinity || n <= (allowed[token] ?? -1n))) found.push(`the signer pays ${n} ${token}, the lines allow ${allowed[token] ?? 'none'}`);
   for (const a of [S1, S2, FLAG1, FLAG2]) for (const [token, n] of Object.entries(moved.in[a] ?? {})) {
     const limit = most[`${a} ${token}`]; if (n && !(limit === Infinity || n <= (limit ?? -1n))) found.push(`${a} receives ${n} ${token}, the lines say ${limit ?? 'nothing'}`);
@@ -314,16 +337,29 @@ function differences(shown, moved) {
 // What moved, from the events. With `traceTransfers` the node adds one for each movement of ETH. `others`: the step that
 // has to say what happened to a position, an operator or a pool.
 const TRANSFER = id('Transfer(address,address,uint256)'), APPROVAL = id('Approval(address,address,uint256)'), FOR_ALL = id('ApprovalForAll(address,address,bool)'), NEW_POOL = id('Initialize(bytes32,address,address,uint24,int24,address,uint160,int24)'), ETH_LOGS = '0x' + 'e'.repeat(40);
+// The pool manager names the pool that liquidity goes into by the hash of its key, and the position by its number.
+const POOL_MANAGER = '0x000000000004444c5dc75cb358380d2e3de08a90', WRAPPED = id('Deposit(address,uint256)');
+const LIQUIDITY = id('ModifyLiquidity(bytes32,address,int24,int24,int256,bytes32)'), FEE_OF = Object.fromEntries(V4_POOLS.map((key) => [keccak256(enc([POOL], [key])), `${key[2] / 1e4}%`]));
+// What the Across pool records of a deposit. Its depositor is the one that the pool on the other chain will obey.
+const DEPOSIT = id('FundsDeposited(bytes32,bytes32,uint256,uint256,uint256,uint256,uint32,uint32,uint32,bytes32,bytes32,bytes32,bytes)');
+const minute = (t) => new Date(Number(t) * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 function movements(logs) {
   const moved = { in: {}, out: {}, others: [] }, add = (o, a, t, n) => { (o[a] ??= {})[t] = (o[a][t] ?? 0n) + n; };
+  const added = Object.fromEntries(logs.filter((l) => l.topics[0] === LIQUIDITY && '0x' + l.topics[2].slice(26) === MANAGER).map((l) => { const [lower, upper, , salt] = coder.decode(['int24', 'int24', 'int256', 'bytes32'], l.data); return [BigInt(salt), { pool: l.topics[1], lower, upper }]; }));
+  const feeOf = (position) => FEE_OF[added[position]?.pool] ?? (() => { throw new Error(`position ${position}: its pool is not one that a plan names`); })();
   for (const l of logs) if (l.topics[0] === TRANSFER && l.topics.length === 3) {
     const token = l.address.toLowerCase() === ETH_LOGS ? 'ETH' : l.address.toLowerCase(), n = BigInt(l.data);
     add(moved.out, '0x' + l.topics[1].slice(26), token, n); add(moved.in, '0x' + l.topics[2].slice(26), token, n);
   } else {
     const [event, , ...rest] = l.topics, a = (t) => '0x' + t.slice(26), position = rest.length === 2 && ['Position', String(BigInt(rest[1]))];
+    if (event === WRAPPED && l.address.toLowerCase() === WETH) add(moved.in, a(l.topics[1]), WETH, BigInt(l.data)); // wrapped by the contract, for itself
     if (event === NEW_POOL) { const [fee, , , price] = coder.decode(['uint24', 'int24', 'address', 'uint160', 'int24'], l.data); moved.others.push(['Create pool', ['Token', a(rest[0])], ['Token', a(rest[1])], ['Pool Fee', `${Number(fee) / 1e4}%`], ['Starting Price (sqrt, Q96)', String(price)]]); }
+    if (event === DEPOSIT) {
+      const [, token, , n, , fillDeadline, , recipient] = coder.decode(['bytes32', 'bytes32', 'uint256', 'uint256', 'uint32', 'uint32', 'uint32', 'bytes32', 'bytes32', 'bytes'], l.data);
+      moved.others.push(['Bridge', ['Depositor (gets refund, can change recipient and amount)', a(l.topics[3])], ['Recipient on Destination', a(recipient)], ['Output on Destination', `${n} ${a(token)}`], ['Destination Chain', `chain ${BigInt(l.topics[1])}`], ['Refunded if Not Filled by', minute(fillDeadline)]]);
+    }
     if (l.address.toLowerCase() !== MANAGER) continue;
-    if (event === TRANSFER) moved.others.push(a(l.topics[1]) === ETH ? ['Create position', ['Position Owner', a(rest[0])]] : a(rest[0]) === ETH ? ['Close position', position] : ['Transfer position NFT', position, ['Recipient', a(rest[0])]]);
+    if (event === TRANSFER) moved.others.push(a(l.topics[1]) === ETH ? ['Create position', ['Position Owner', a(rest[0])], ['Pool Fee', feeOf(BigInt(rest[1]))], ['Lower Tick', String(added[BigInt(rest[1])].lower)], ['Upper Tick', String(added[BigInt(rest[1])].upper)]] : a(rest[0]) === ETH ? ['Close position', position] : ['Transfer position NFT', position, ['Recipient', a(rest[0])]]);
     if (event === APPROVAL) moved.others.push(['Approve position operator', position, ['Operator', a(rest[0])]]);
     if (event === FOR_ALL) moved.others.push(['Set operator for all NFTs', ['Operator', a(rest[0])], ['Access', BigInt(l.data) ? 'Grant' : 'Revoke']]);
   }

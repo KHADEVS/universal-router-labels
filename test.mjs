@@ -53,13 +53,17 @@ const VERSIONS = new Map([[D10, '1.0'], [D12, '1.2'], [D20, '2.0'], [D21, '2.1']
 const keep = (d, t, outcome) => {
   const router = VERSIONS.get(d);
   if (!router && d !== DPM) return; // a descriptor altered for a test is not a case
+  // A wallet finds a descriptor by the address that is called. The reader takes the one it is given, so a case that
+  // reads a call with the descriptor of another contract would be one that no wallet can reproduce.
+  assert.ok(d.context.contract.deployments.some((x) => x.address.toLowerCase() === t.to.toLowerCase()), `${current}: ${t.to} is not a contract of the descriptor that reads it`);
   // without a router, the call goes straight to a contract that the routers call too
   kept.push({ name: current, ...(router ? { router } : {}), tx: { from: t.from, to: t.to, value: '0x' + BigInt(t.value).toString(16), input: t.input }, ...outcome });
 };
 const shown = (d, t) => { const lines = flat(render(d, t, env)); keep(d, t, { display: lines }); return lines; };
-const refused = (d, t, why) => {
+// `asCase`: false for a refusal that comes from a limit of this reader, which another reader need not have.
+const refused = (d, t, why, asCase = true) => {
   assert.throws(() => render(d, t, env), (e) => e instanceof Refused && why.test(e.message));
-  keep(d, t, { refused: true });
+  if (asCase) keep(d, t, { refused: true });
 };
 
 it('a plain V3 swap', () => {
@@ -264,10 +268,16 @@ const mint = (owner, key = [ZERO, USDC, 500, 10, ZERO]) => c.encode([KEY, 'int24
 const pair = (a, b) => c.encode(['address', 'address'], [a, b]);
 // SETTLE and TAKE have the same input in the router and in the position manager
 const settle = (token, n, byUser) => c.encode(['address', 'uint256', 'bool'], [token, n, byUser]), take = (token, to, n) => c.encode(['address', 'address', 'uint256'], [token, to, n]);
-it('v4 position: creating a position through the router shows the amounts, the range and the owner', () => {
+it('v4 position: creating a position through the router shows the amounts, the range, the owner and the fee of the pool', () => {
   assert.deepEqual(shown(D20, tx('0x14', [liquidity('0x020d', [mint(ME, [WETH, USDC, 500, 10, ZERO]), pair(WETH, USDC)])])), [
-    'Maximum to Send: 1 WETH', 'Maximum to Send: 3900 USDC', 'Liquidity: 1000000000000', 'Lower Tick: -887220', 'Upper Tick: 887220', 'Position Owner: You',
+    'Maximum to Send: 1 WETH', 'Maximum to Send: 3900 USDC', 'Liquidity: 1000000000000', 'Lower Tick: -887220', 'Upper Tick: 887220', 'Position Owner: You', 'Pool Fee: 0.05%',
     'Pay Pool: Everything owed in WETH', 'Pay Pool: Everything owed in USDC', 'Valid Until: 2026-11-25 09:46 UTC', 'Valid Until: 2026-11-25 09:46 UTC']);
+});
+it('v4 position: two pools of the same pair that differ by their fee alone do not look the same', () => {
+  const [low, high, byHook] = [[500, ZERO], [10000, ZERO], [0x800000, BAD]].map(([fee, hooks]) => shown(D20, tx('0x14', [liquidity('0x02', [mint(ME, [WETH, USDC, fee, 10, hooks])])])));
+  const fee = (l) => l.filter((x) => x.startsWith('Pool Fee')), rest = (l) => l.filter((x) => !x.startsWith('Pool Fee'));
+  assert.deepEqual([fee(low), fee(high), fee(byHook)], [['Pool Fee: 0.05%'], ['Pool Fee: 1%'], ['Pool Fee: Chosen by the pool hook']]);
+  assert.deepEqual(rest(low), rest(high)); // nothing else tells them apart
 });
 it('v4 position: the native currency is named where an action carries no amount', () => {
   const who = (...a) => c.encode(a.map(() => 'address'), a);
@@ -305,8 +315,8 @@ it('v4 position: removing, closing, adding what is open, and a position made fro
   const l = shown(DPM, direct('0x01030405', params));
   assert.deepEqual(l.filter((x) => !isBad('Pool hook')(x)), ['Position: 77', 'Liquidity to Remove: 1000000000', 'Min Token0 (raw): 5', 'Min Token1 (raw): 6', 'Hook data: 0x12',
     'Position: 78', 'Min Token0 (raw): 7', 'Min Token1 (raw): 8', 'Hook data: 0x34', 'Position: 79', 'Max Token0 (raw): 9', 'Max Token1 (raw): 10', 'Hook data: 0x56',
-    'Maximum to Send: 1 ETH', 'Maximum to Send: 5 USDC', 'Lower Tick: -10', 'Upper Tick: 20', 'Position Owner: You', 'Hook data: 0x78', 'Valid Until: 2026-11-25 09:46 UTC']);
-  assert.ok(isBad('Pool hook')(l[18]));
+    'Maximum to Send: 1 ETH', 'Maximum to Send: 5 USDC', 'Lower Tick: -10', 'Upper Tick: 20', 'Position Owner: You', 'Pool Fee: 0.05%', 'Hook data: 0x78', 'Valid Until: 2026-11-25 09:46 UTC']);
+  assert.ok(isBad('Pool hook')(l[19]));
 });
 it('v4 position: an action the position manager does not have, or bytes that are no ABI encoding, are refused', () => {
   refused(D20, tx('0x14', [liquidity('0x06', ['0x'])]), /no case for 0x06/);
@@ -356,7 +366,7 @@ it('v4 position: in a multicall each call is shown as it is alone, and its calle
   assert.deepEqual(l.filter((x) => !x.startsWith('Spender')), [eth,
     eth, 'Allow Spending: Unlimited USDC', 'Approval Expires: 2026-11-25 09:46 UTC', 'Allow Spending: 1 DAI', 'Approval Expires: After this block', 'Owner: You',
     eth, 'Token: Native currency', 'Token: USDC', 'Pool Fee: 0.05%', PRICE,
-    eth, 'Maximum to Send: 1 ETH', 'Maximum to Send: 3900 USDC', 'Liquidity: 1000000000000', 'Lower Tick: -887220', 'Upper Tick: 887220', 'Position Owner: You', 'Collect: Entire balance ETH', 'Recipient: Position manager', 'Valid Until: 2026-11-25 09:46 UTC']);
+    eth, 'Maximum to Send: 1 ETH', 'Maximum to Send: 3900 USDC', 'Liquidity: 1000000000000', 'Lower Tick: -887220', 'Upper Tick: 887220', 'Position Owner: You', 'Pool Fee: 0.05%', 'Collect: Entire balance ETH', 'Recipient: Position manager', 'Valid Until: 2026-11-25 09:46 UTC']);
   assert.equal(l[6].toLowerCase(), `spender: ${V4_POSITIONS}`);
 });
 it('v4 position: what comes after a harmless first call of a multicall is shown, at any depth', () => {
@@ -368,8 +378,9 @@ it('v4 position: a multicall that holds a call without a label, or that goes too
   refused(DPM, asked(multicall(newPool(), fn('modifyLiquiditiesWithoutUnlock', ...plan))), /unknown selector/);
   refused(DPM, asked(fn('modifyLiquiditiesWithoutUnlock', ...plan)), /unknown selector/);
   refused(DPM, asked(multicall('0x')), /unknown selector/);
+  // The draft sets no limit on nesting. This reader stops at four calls inside one another, so that is not a case.
   let deep = fn('revokeNonce', 1n); for (let i = 0; i < 5; i++) deep = multicall(deep);
-  refused(DPM, asked(deep), /nested too deep/);
+  refused(DPM, asked(deep), /nested too deep/, false);
 });
 it('a delegatecall is read only when a contract calls itself', () => {
   const elsewhere = JSON.parse(JSON.stringify(DPM).replace('"calleePath":"@.to"', `"callee":"${V3_POSITIONS}"`));
@@ -412,12 +423,22 @@ it('the fee of a new pool is shown, or that its hook chooses it', () => {
 });
 
 // --- Across deposit (2.1+) ---
+const DEPOSITOR = 'Depositor (gets refund, can change recipient and amount)'; // the words of the registry's file for the Across pool
 const across = (o = {}) => tx('0x40', [c.encode(['(address,address,address,address,uint256,uint256,uint256,address,uint32,uint32,uint32,bytes,bool)'], [[
   o.depositor ?? ME, o.recipient ?? ME, o.inputToken ?? USDC, o.outputToken ?? USDC_BASE, o.inputAmount ?? 1000n * 10n ** 6n, o.outputAmount ?? 999n * 10n ** 6n,
-  o.chain ?? 8453n, ZERO, 1795590000, 1795603600, 0, o.message ?? '0x', o.useNative ?? false]])], { to: R21 });
-it('Across: a deposit shows what arrives, on which chain, and to whom', () => {
+  o.chain ?? 8453n, o.relayer ?? ZERO, 1795590000, 1795603600, o.relayer ? 1795603600 : 0, o.message ?? '0x', o.useNative ?? false]])], { to: R21 });
+it('Across: a deposit shows what arrives, on which chain, to whom, and who its depositor is', () => {
   assert.deepEqual(shown(D21, across()), ['Send: 1000 USDC', 'Output on Destination: 999 USDC', 'Destination Chain: Base', 'Recipient on Destination: You',
-    'Refund Address: You', 'Refunded if Not Filled by: 2026-11-25 10:46 UTC', 'Valid Until: 2026-11-25 09:46 UTC']);
+    `${DEPOSITOR}: You`, 'Refunded if Not Filled by: 2026-11-25 10:46 UTC', 'Valid Until: 2026-11-25 09:46 UTC']);
+});
+it('Across: a deposit whose depositor is a stranger says so, though the recipient is the signer', () => {
+  // The depositor is refunded if nobody fills the deposit, and until then signs another recipient and another amount
+  // for it. Here it is also the only relayer allowed until the deadline. Simulated with across-owner.mjs: Mainnet takes
+  // such a deposit, and on Base the pool accepts the stranger's fill of 0 wei, sent to the stranger.
+  const l = shown(D21, across({ depositor: BAD, relayer: BAD }));
+  assert.ok(l.includes('Recipient on Destination: You') && l.some(isBad(DEPOSITOR)));
+  // who relays is not shown: the depositor is the one line that differs from a deposit of the signer's own
+  assert.deepEqual(l.filter((x) => !isBad(DEPOSITOR)(x)), flat(render(D21, across(), env)).filter((x) => x !== `${DEPOSITOR}: You`));
 });
 it('Across: a native deposit is shown as ETH, and the token received is looked up on the other chain', () => {
   const l = shown(D21, across({ useNative: true, inputToken: WETH, outputToken: WETH_UNICHAIN, chain: 130n, inputAmount: 10n ** 18n, outputAmount: 999n * 10n ** 15n }));
@@ -427,11 +448,11 @@ it('Across: a native deposit is shown as ETH, and the token received is looked u
 });
 it('Across: 0x…01 and 0x…02 are plain addresses, not "you" and "the router"', () => {
   const l = shown(D21, across({ recipient: FLAG_ME, depositor: FLAG_ROUTER }));
-  assert.ok(l.includes(`Recipient on Destination: ${FLAG_ME}`) && l.includes(`Refund Address: ${FLAG_ROUTER}`));
+  assert.ok(l.includes(`Recipient on Destination: ${FLAG_ME}`) && l.includes(`${DEPOSITOR}: ${FLAG_ROUTER}`));
 });
-it('Across: another recipient and another refund address are shown', () => {
+it('Across: another recipient and another depositor are shown', () => {
   const l = shown(D21, across({ recipient: BAD, depositor: BAD }));
-  assert.ok(l.some(isBad('Recipient on Destination')) && l.some(isBad('Refund Address')));
+  assert.ok(l.some(isBad('Recipient on Destination')) && l.some(isBad(DEPOSITOR)));
 });
 it('Across: the whole balance of the router, and a message for the recipient', () => {
   const l = shown(D21, across({ inputAmount: WHOLE, message: '0x1234' }));
@@ -563,7 +584,7 @@ it('v4: a 2.1 multi-hop swap read with the 2.0 tuple', () => {
   const swap = c.encode([`(address,${PATH},uint256[],uint128,uint128)`], [[ZERO, [[DAI, 500, 10, ZERO, '0x'], [USDC, 100, 1, ZERO, '0x']], [], 10n ** 18n, 3900n * 10n ** 6n]]);
   const t = v4('0x07', [swap], { to: R21 });
   assert.deepEqual(shown(D21, t).slice(0, 2), ['Send: 1 ETH', 'Minimum Output: 3900 USDC']);
-  const wrong = shown(D20, t).slice(0, 2);
+  const wrong = shown(D20, { ...t, to: R20 }).slice(0, 2); // the same bytes, as the 2.0 router's descriptor reads them
   assert.notDeepEqual(wrong, ['Send: 1 ETH', 'Minimum Output: 3900 USDC']);
   console.log('      read with the wrong tuple:', wrong.join(' | '));
 });
@@ -585,7 +606,7 @@ it('inside a sub-plan, 0x…01 is still the signer', () => {
 it('sub-plans nested too deep are refused', () => {
   let sub = c.encode(['bytes', 'bytes[]'], ['0x00', [v3(path(DAI, 500, USDC))]]);
   for (let i = 0; i < 5; i++) sub = c.encode(['bytes', 'bytes[]'], ['0x21', [sub]]);
-  refused(D20, tx('0x21', [sub]), /nested too deep/);
+  refused(D20, tx('0x21', [sub]), /nested too deep/, false); // a limit of this reader, not of the draft: not a case
 });
 it('a batch permit shows each token with its amount and its end, then the spender', () => {
   const p = c.encode(['((address,uint160,uint48,uint48)[],address,uint256)', 'bytes'], [[[[USDC, MAX160, MAX48, 0], [DAI, 5n * 10n ** 18n, 1795600000, 0], [WETH, 1n, 0, 0]], BAD, 0], '0x']);

@@ -111,12 +111,14 @@ out.push('', 'Any other action: refused.', '', '### Its other functions', '',
   '- **After this block** for a permit whose expiration is 0. Permit2 stores the time of the block instead, so the approval can be used until that block ends.',
   '- **Allowed to Fail** is shown whenever the flag is set, though on some commands it changes nothing (a swap or a sweep that fails cancels the call anyway).',
   '- A hook and its data are shown whenever the pool has one. The user cannot judge a hook, but should know there is one.',
-  '- An Across deposit that names no output token is refused: the pool would pick one, and the wallet could not say which.',
+  '- An Across deposit that names no output token is refused: a wallet could not say what arrives. The pool on Mainnet reverts it too (simulated).',
+  '- **Depositor (gets refund, can change recipient and amount)** for the `depositor` of an Across deposit, not "Refund Address": the words of the registry\'s file for the Across pool. Until the deposit is filled, the signature of that account gives it another recipient and another amount, so a depositor who is not the signer can have the deposit paid to itself (README, point 18).',
   '- In the position manager, actions on an existing position name no pool, so their amounts are raw.',
+  '- **Pool Fee** on a new position: two pools of the same pair can differ by their fee alone, and the fee is what the position earns. The tick spacing is not shown, and no call holds the price of a pool: the lines bound what the signer pays for a position, not what it is worth.',
   '- **Forfeit if at Most** for `CLEAR_OR_TAKE`: what the pool owes is given up when it is this amount or less.',
   '- Each call of a `multicall` shows the ETH of the whole call again. It is sent once, and any of them can use it.',
   '- **Create pool if needed**: when the pool exists nothing happens, and the starting price shown is not its price.',
   '- **Amount Set by** on 2.3 names the contract that gives an amount. Whoever wrote the plan chose that contract.',
   '- On 2.2 and 2.3 the token that a v4 step names can be a permissions adapter. The signer then pays the token behind it, and no label can say which (README, point 15).',
-  '- Decoded and not shown: the tokens and fees between the two ends of a route, the price limits per hop, the tick spacing of a new pool, the nonce, deadline and signature of a permit, who relays an Across deposit and from when, and what comes with the signature of `executeSigned`. None of them changes who is paid, or lets the signer pay more than what is shown.', '');
+  '- Decoded and not shown: the tokens and fees between the two ends of a route, the price limits per hop, the tick spacing of a pool, the nonce, deadline and signature of a permit, who relays an Across deposit and from when, and what comes with the signature of `executeSigned`. None of them changes who is paid, or lets the signer pay more than what is shown. For the relayer of an Across deposit, that holds when the signer is the depositor: the relayer can then only make it wait until the date of the refund.', '');
 fs.writeFileSync('LABELS.md', out.join('\n'));

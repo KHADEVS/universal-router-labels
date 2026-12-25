@@ -31,7 +31,7 @@ A command with the high bit set may fail without cancelling the rest. Before its
 | `0x14` V4_POSITION_MANAGER_CALL | that of the call | a whole call to the v4 position manager, shown with that contract's own descriptor |
 | `0x21` EXECUTE_SUB_PLAN | Sub-plan | the commands of the sub-plan, as below |
 | `0x07` PAY_PORTION_FULL_PRECISION | Fee | **Fee** · **Fee Taken from** (always "Entire router balance") · **Fee Recipient** (`0x…01` shown as the sender, `0x…02` as "Uniswap router") |
-| `0x40` ACROSS_V4_DEPOSIT_V3 | Bridge | **Send** ("Entire router balance" for 2^255, ETH when `useNative`) · **Output on Destination** (refused when `outputToken` is zero, token looked up on the destination chain) · **Destination Chain** · **Recipient on Destination** · **Refund Address** · **Refunded if Not Filled by** · **Message for Recipient** (hidden when empty) |
+| `0x40` ACROSS_V4_DEPOSIT_V3 | Bridge | **Send** ("Entire router balance" for 2^255, ETH when `useNative`) · **Output on Destination** (refused when `outputToken` is zero, token looked up on the destination chain) · **Destination Chain** · **Recipient on Destination** · **Depositor (gets refund, can change recipient and amount)** · **Refunded if Not Filled by** · **Message for Recipient** (hidden when empty) |
 
 Any other command: the transaction is refused, not shown in part.
 
@@ -76,10 +76,10 @@ A call starts with **Manage liquidity**, then **Native Amount** when a direct ca
 |---|---|---|
 | `0x00` INCREASE_LIQUIDITY | Add liquidity | **Position** · **Liquidity to Add** · **Max Token0 (raw)** · **Max Token1 (raw)** · **Hook data** (hidden when empty) |
 | `0x01` DECREASE_LIQUIDITY | Remove liquidity | **Position** · **Liquidity to Remove** · **Min Token0 (raw)** · **Min Token1 (raw)** · **Hook data** (hidden when empty) |
-| `0x02` MINT_POSITION | Create position | **Maximum to Send** ("Unlimited" for the maximum) · **Maximum to Send** ("Unlimited" for the maximum) · **Liquidity** · **Lower Tick** · **Upper Tick** · **Position Owner** (`0x…01` shown as the sender, `0x…02` as "Position manager") · **Pool hook** (hidden when zero) · **Hook data** (hidden when empty) |
+| `0x02` MINT_POSITION | Create position | **Maximum to Send** ("Unlimited" for the maximum) · **Maximum to Send** ("Unlimited" for the maximum) · **Liquidity** · **Lower Tick** · **Upper Tick** · **Position Owner** (`0x…01` shown as the sender, `0x…02` as "Position manager") · **Pool Fee** ("Chosen by the pool hook" for `0x800000`) · **Pool hook** (hidden when zero) · **Hook data** (hidden when empty) |
 | `0x03` BURN_POSITION | Close position | **Position** · **Min Token0 (raw)** · **Min Token1 (raw)** · **Hook data** (hidden when empty) |
 | `0x04` INCREASE_LIQUIDITY_FROM_DELTAS | Add liquidity | **Position** · **Max Token0 (raw)** · **Max Token1 (raw)** · **Hook data** (hidden when empty) |
-| `0x05` MINT_POSITION_FROM_DELTAS | Create position | **Maximum to Send** ("Unlimited" for the maximum) · **Maximum to Send** ("Unlimited" for the maximum) · **Lower Tick** · **Upper Tick** · **Position Owner** (`0x…01` shown as the sender, `0x…02` as "Position manager") · **Pool hook** (hidden when zero) · **Hook data** (hidden when empty) |
+| `0x05` MINT_POSITION_FROM_DELTAS | Create position | **Maximum to Send** ("Unlimited" for the maximum) · **Maximum to Send** ("Unlimited" for the maximum) · **Lower Tick** · **Upper Tick** · **Position Owner** (`0x…01` shown as the sender, `0x…02` as "Position manager") · **Pool Fee** ("Chosen by the pool hook" for `0x800000`) · **Pool hook** (hidden when zero) · **Hook data** (hidden when empty) |
 | `0x0b` SETTLE | Pay | **Pay Pool** ("Everything owed in" for 0, "Entire balance" for 2^255, "Unlimited" for 2^255 when the caller pays) · **Paid by Caller** (hidden when true) |
 | `0x0d` SETTLE_PAIR | Pay | **Pay Pool** (always "Everything owed in") · **Pay Pool** (always "Everything owed in") |
 | `0x0e` TAKE | Take | **Take from Pool** ("All available" for 0) · **Recipient** (`0x…01` shown as the sender, `0x…02` as "Position manager") |
@@ -127,11 +127,13 @@ Any other function: refused.
 - **After this block** for a permit whose expiration is 0. Permit2 stores the time of the block instead, so the approval can be used until that block ends.
 - **Allowed to Fail** is shown whenever the flag is set, though on some commands it changes nothing (a swap or a sweep that fails cancels the call anyway).
 - A hook and its data are shown whenever the pool has one. The user cannot judge a hook, but should know there is one.
-- An Across deposit that names no output token is refused: the pool would pick one, and the wallet could not say which.
+- An Across deposit that names no output token is refused: a wallet could not say what arrives. The pool on Mainnet reverts it too (simulated).
+- **Depositor (gets refund, can change recipient and amount)** for the `depositor` of an Across deposit, not "Refund Address": the words of the registry's file for the Across pool. Until the deposit is filled, the signature of that account gives it another recipient and another amount, so a depositor who is not the signer can have the deposit paid to itself (README, point 18).
 - In the position manager, actions on an existing position name no pool, so their amounts are raw.
+- **Pool Fee** on a new position: two pools of the same pair can differ by their fee alone, and the fee is what the position earns. The tick spacing is not shown, and no call holds the price of a pool: the lines bound what the signer pays for a position, not what it is worth.
 - **Forfeit if at Most** for `CLEAR_OR_TAKE`: what the pool owes is given up when it is this amount or less.
 - Each call of a `multicall` shows the ETH of the whole call again. It is sent once, and any of them can use it.
 - **Create pool if needed**: when the pool exists nothing happens, and the starting price shown is not its price.
 - **Amount Set by** on 2.3 names the contract that gives an amount. Whoever wrote the plan chose that contract.
 - On 2.2 and 2.3 the token that a v4 step names can be a permissions adapter. The signer then pays the token behind it, and no label can say which (README, point 15).
-- Decoded and not shown: the tokens and fees between the two ends of a route, the price limits per hop, the tick spacing of a new pool, the nonce, deadline and signature of a permit, who relays an Across deposit and from when, and what comes with the signature of `executeSigned`. None of them changes who is paid, or lets the signer pay more than what is shown.
+- Decoded and not shown: the tokens and fees between the two ends of a route, the price limits per hop, the tick spacing of a pool, the nonce, deadline and signature of a permit, who relays an Across deposit and from when, and what comes with the signature of `executeSigned`. None of them changes who is paid, or lets the signer pay more than what is shown. For the relayer of an Across deposit, that holds when the signer is the depositor: the relayer can then only make it wait until the date of the refund.

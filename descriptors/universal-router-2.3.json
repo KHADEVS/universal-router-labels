@@ -2148,7 +2148,7 @@
                           },
                           {
                             "path": "~.deposit.depositor",
-                            "label": "Refund Address",
+                            "label": "Depositor (gets refund, can change recipient and amount)",
                             "format": "addressName",
                             "params": {
                               "types": [
@@ -4490,7 +4490,7 @@
                           },
                           {
                             "path": "~.deposit.depositor",
-                            "label": "Refund Address",
+                            "label": "Depositor (gets refund, can change recipient and amount)",
                             "format": "addressName",
                             "params": {
                               "types": [
@@ -6824,7 +6824,7 @@
                           },
                           {
                             "path": "~.deposit.depositor",
-                            "label": "Refund Address",
+                            "label": "Depositor (gets refund, can change recipient and amount)",
                             "format": "addressName",
                             "params": {
                               "types": [

@@ -13,6 +13,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: the descriptors are the ones gen.mjs writes
         run: npm run gen && git diff --exit-code descriptors
+      - name: the table of labels is the one labels.mjs writes
+        run: node labels.mjs && git diff --exit-code LABELS.md
       - run: npm test
       - name: the cases are the ones the tests write
         run: git diff --exit-code cases
