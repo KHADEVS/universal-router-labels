@@ -759,6 +759,21 @@
                                       "threshold": "0x00",
                                       "message": "All that is open in"
                                     }
+                                  },
+                                  {
+                                    "path": "@.from",
+                                    "label": "Payer or Recipient",
+                                    "format": "addressName",
+                                    "params": {
+                                      "types": [
+                                        "eoa",
+                                        "contract"
+                                      ],
+                                      "sources": [
+                                        "local",
+                                        "ens"
+                                      ]
+                                    }
                                   }
                                 ]
                               }
@@ -787,6 +802,21 @@
                                       "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
                                       "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
                                       "message": "Unlimited"
+                                    }
+                                  },
+                                  {
+                                    "path": "@.from",
+                                    "label": "Recipient",
+                                    "format": "addressName",
+                                    "params": {
+                                      "types": [
+                                        "eoa",
+                                        "contract"
+                                      ],
+                                      "sources": [
+                                        "local",
+                                        "ens"
+                                      ]
                                     }
                                   }
                                 ]
@@ -1056,6 +1086,11 @@
             "path": "#.sqrtPriceX96",
             "label": "Starting Price (sqrt, Q96)",
             "format": "raw"
+          },
+          {
+            "path": "#.key.tickSpacing",
+            "label": "Tick Spacing",
+            "visible": "never"
           }
         ]
       },
@@ -1136,6 +1171,21 @@
                 "ens"
               ]
             }
+          },
+          {
+            "path": "#.permitSingle.details.nonce",
+            "label": "Nonce",
+            "visible": "never"
+          },
+          {
+            "path": "#.permitSingle.sigDeadline",
+            "label": "Signature Deadline",
+            "visible": "never"
+          },
+          {
+            "path": "#.signature",
+            "label": "Signature",
+            "visible": "never"
           }
         ]
       },
@@ -1221,6 +1271,21 @@
                 "ens"
               ]
             }
+          },
+          {
+            "path": "#._permitBatch.details.[].nonce",
+            "label": "Nonce",
+            "visible": "never"
+          },
+          {
+            "path": "#._permitBatch.sigDeadline",
+            "label": "Signature Deadline",
+            "visible": "never"
+          },
+          {
+            "path": "#.signature",
+            "label": "Signature",
+            "visible": "never"
           }
         ]
       },
@@ -1484,6 +1549,21 @@
             "params": {
               "collectionPath": "@.to"
             }
+          },
+          {
+            "path": "#.deadline",
+            "label": "Signature Deadline",
+            "visible": "never"
+          },
+          {
+            "path": "#.nonce",
+            "label": "Nonce",
+            "visible": "never"
+          },
+          {
+            "path": "#.signature",
+            "label": "Signature",
+            "visible": "never"
           }
         ]
       },
@@ -1538,6 +1618,21 @@
                 "ens"
               ]
             }
+          },
+          {
+            "path": "#.deadline",
+            "label": "Signature Deadline",
+            "visible": "never"
+          },
+          {
+            "path": "#.nonce",
+            "label": "Nonce",
+            "visible": "never"
+          },
+          {
+            "path": "#.signature",
+            "label": "Signature",
+            "visible": "never"
           }
         ]
       },

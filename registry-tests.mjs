@@ -1,57 +1,119 @@
-// Writes real transactions as test files in the format of the ERC-7730 registry (specs/erc7730-tests-v2.schema.json):
-// a raw unsigned transaction, the token data it needs, and the expected display.
-// usage: node registry-tests.mjs survey/sample.json survey/limited.json [path to the registry's tests schema]
+// The tests of the six descriptors in the format of the ERC-7730 registry: an unsigned transaction, the data a wallet
+// needs to show it, and what it has to show. The calls are those of registry-cases.mjs.
+// usage: node registry-tests.mjs                  makes the files again and compares them with registry-tests/, offline
+//        node registry-tests.mjs --write          writes them, reading tokens and unknown transactions from public nodes
+//        node registry-tests.mjs --to <registry>  puts the descriptors and their tests into a checkout of the registry
 import fs from 'node:fs';
-import { AbiCoder, Transaction } from 'ethers';
-import Ajv from 'ajv';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { AbiCoder, Transaction, getAddress } from 'ethers';
+import { CHAINS } from './gen.mjs';
+import { find } from './lookup.mjs';
 import { render } from './reader.mjs';
+import { describe, display, layout, provider } from './registry.mjs';
+import { BUILT, NAMES, REAL } from './registry-cases.mjs';
 
-const c = AbiCoder.defaultAbiCoder();
-const rpc = async (method, params) => {
-  for (let i = 0; i < 6; i++) {
-    try { const j = await (await fetch('https://ethereum-rpc.publicnode.com', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(20000) })).json(); if ('result' in j) return j.result; } catch {}
-    await new Promise((s) => setTimeout(s, 500 * (i + 1)));
+const write = process.argv.includes('--write'), registry = process.argv.includes('--to') ? process.argv[process.argv.indexOf('--to') + 1] : undefined;
+const json = (file) => JSON.parse(fs.readFileSync(file)), unzip = (file) => JSON.parse(zlib.gunzipSync(fs.readFileSync(file)));
+// the name of a descriptor in the registry
+const named = (file) => (file === 'v4-position-manager' ? 'calldata-UniswapV4PositionManager' : `calldata-UniswapUniversalRouter-${file.split('-').at(-1)}`);
+
+// --- what is read from the chains, with --write only ---
+async function rpc(chainId, method, params) {
+  for (let i = 1; ; i++) {
+    try {
+      const reply = await fetch(CHAINS[chainId].node, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(20000) });
+      const { result, error } = await reply.json();
+      if (result) return result;
+      throw new Error(`${CHAINS[chainId].name}: ${method} ${JSON.stringify(params)}: ${error?.message ?? 'nothing'}`);
+    } catch (e) { if (i === 6) throw e; await new Promise((s) => setTimeout(s, 500 * i)); }
   }
-  return null;
-};
-const text = (hex) => { try { return c.decode(['string'], hex)[0]; } catch { return Buffer.from((hex ?? '0x').slice(2), 'hex').toString().replace(/\0+$/, ''); } };
-const meta = {};
-async function token(a) {
-  if (meta[a] !== undefined) return meta[a];
-  const [symbol, name, decimals] = await Promise.all(['0x95d89b41', '0x06fdde03', '0x313ce567'].map((data) => rpc('eth_call', [{ to: a, data }, 'latest'])));
-  return (meta[a] = decimals && decimals !== '0x' ? { symbol: text(symbol), name: text(name), decimals: Number(decimals) } : null);
 }
+const view = async (chainId, to, selector, type) => AbiCoder.defaultAbiCoder().decode([type], await rpc(chainId, 'eth_call', [{ to, data: selector }, 'latest']))[0];
+const readName = (chainId, a) => view(chainId, a, '0x06fdde03', 'string');
+const readToken = async (chainId, a) => ({ name: await readName(chainId, a), symbol: await view(chainId, a, '0x95d89b41', 'string'), decimals: Number(await view(chainId, a, '0x313ce567', 'uint8')) });
 
-const sample = JSON.parse(fs.readFileSync(process.argv[2])); const limited = new Set(JSON.parse(fs.readFileSync(process.argv[3])));
-const FILES = { '2.0': ['V2'], '2.1': ['V2_1_1', 'V2_1_2'] };
-const TO = { V2: '0x66a9893cc07d91d95644aedd05d03f95e1dba8af', V2_1_1: '0x4c82d1fbfe28c977cbb58d8c7ff8fcf9f70a2cca', V2_1_2: '0x23617e59a5925b2a4bf75d73ff6711cd0b29de85' };
-const bytes = (h) => [...Buffer.from(h.slice(2), 'hex')];
-function shape(t) {
-  const v = c.decode(['bytes', 'bytes[]'], '0x' + t.input.slice(10));
-  return bytes(v[0]).map((x, i) => { const k = x & 0x7f; return k === 0x10 ? '10(' + bytes(c.decode(['bytes', 'bytes[]'], v[1][i])[0]).map((y) => y.toString(16)).join(' ') + ')' : k.toString(16); }).join(' ');
-}
-const registry = (rows) => rows.map((x) => (x.steps ? { label: x.group, value: { intent: x.label, fields: registry(x.steps) } } : { label: x.label, value: x.value }));
-
-fs.mkdirSync('registry-tests', { recursive: true });
-for (const [version, names] of Object.entries(FILES)) {
-  const descriptor = JSON.parse(fs.readFileSync(`descriptors/universal-router-${version}.json`));
-  const seen = new Map();
-  for (const t of sample.txs) if (names.includes(t.v) && limited.has(t.hash)) { const s = shape(t); if (!seen.has(s)) seen.set(s, { t, n: 0 }); seen.get(s).n++; }
-  const picked = [...seen.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 12);
-  const tests = []; const tokens = {};
-  for (const [s, { t, n }] of picked) {
-    const full = await rpc('eth_getTransactionByHash', [t.hash]); if (!full) continue;
-    const raw = Transaction.from({ type: Number(full.type), chainId: 1, nonce: Number(full.nonce), gasLimit: full.gas, to: full.to, value: full.value, data: full.input,
-      ...(full.maxFeePerGas ? { maxFeePerGas: full.maxFeePerGas, maxPriorityFeePerGas: full.maxPriorityFeePerGas } : { gasPrice: full.gasPrice }), ...(Number(full.type) > 0 ? { accessList: full.accessList ?? [] } : {}) }).unsignedSerialized;
-    const tx = { from: t.from, to: TO[t.v], value: t.value, input: t.input };
-    const want = new Set(); render(descriptor, tx, { native: { symbol: 'ETH', decimals: 18 }, token: (a) => { want.add(a); return null; } });
-    for (const a of want) { const m = await token(a); if (m) tokens[a] = m; }
-    const r = render(descriptor, tx, { registry: true, native: { symbol: 'ETH', decimals: 18 }, token: (a) => tokens[a] ?? null });
-    tests.push({ description: `${s} (${n} in the sample)`, rawTx: raw, from: Transaction.from({ to: full.from }).to, txHash: t.hash, expected: { intent: r.intent, owner: descriptor.metadata.owner, fields: registry(r.fields) } });
+// --- the transactions ---
+// A real one is in the samples, or in the test file itself, or it is read from its chain.
+const samples = new Map();
+function sampled(chainId, hash) {
+  if (!samples.has(chainId)) {
+    const file = chainId === 1 ? 'survey/sample.json.gz' : { 42161: 'arbitrum', 8453: 'base', 56: 'bsc', 10: 'optimism', 137: 'polygon', 130: 'unichain' }[chainId];
+    const from = chainId === 1 ? file : file ? `survey/chains/${file}.json.gz` : `survey/calls/${chainId}.json.gz`;
+    samples.set(chainId, new Map(unzip(from).txs.map((t) => [t.hash, t])));
   }
-  const file = { $schema: '../../../specs/erc7730-tests-v2.schema.json', descriptor: `../descriptors/universal-router-${version}.json`, dataProvider: { tokens: Object.fromEntries(Object.entries(tokens).sort()) }, tests };
-  fs.writeFileSync(`registry-tests/calldata-UniswapUniversalRouter-${version}.tests.json`, JSON.stringify(file, null, 2) + '\n');
-  let verdict = '';
-  if (process.argv[4]) { const check = new Ajv({ strict: false, allErrors: true }).compile(JSON.parse(fs.readFileSync(process.argv[4]))); verdict = check(file) ? 'valid against the registry schema' : 'INVALID ' + JSON.stringify(check.errors.slice(0, 3)); }
-  console.log(version, tests.length, 'tests,', Object.keys(tokens).length, 'tokens,', verdict);
+  return samples.get(chainId).get(hash);
 }
+const MAINNET = { V2: '0x66a9893cc07d91d95644aedd05d03f95e1dba8af', V2_1_1: '0x4c82d1fbfe28c977cbb58d8c7ff8fcf9f70a2cca', V2_1_2: '0x23617e59a5925b2a4bf75d73ff6711cd0b29de85' }; // the Mainnet sample names the router only
+async function real([chainId, hash], before) {
+  const t = sampled(chainId, hash), kept = before?.tests.find((x) => x.txHash === hash);
+  if (t) return { chainId, hash, from: t.from, to: t.to ?? MAINNET[t.v], value: t.value, input: t.input };
+  if (kept) { const x = Transaction.from(kept.rawTx); return { chainId, hash, from: kept.from, to: x.to, value: x.value, input: x.data }; }
+  if (!write) throw new Error(`${hash} is not in the repository: node registry-tests.mjs --write`);
+  const { from, to, value, input } = await rpc(chainId, 'eth_getTransactionByHash', [hash]);
+  return { chainId, hash, from, to, value, input };
+}
+// As in the registry's own tests, an unsigned transaction with no fee and no nonce.
+const unsigned = (t) => Transaction.from({ type: 2, chainId: t.chainId, nonce: 0, gasLimit: 1000000n, maxFeePerGas: 0n, maxPriorityFeePerGas: 0n, to: getAddress(t.to), value: t.value, data: t.input, accessList: [] }).unsignedSerialized;
+
+// --- one file ---
+const sorted = (map) => Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
+async function testsOf(file, descriptor, before) {
+  const calls = [...await Promise.all(REAL[file].map((x) => real(x, before))), ...BUILT[file]];
+  // What the wallet has to know. The registry gives one entry for an address, whatever the chain.
+  const tokens = new Map(), collections = new Map(), names = new Map(), wanted = new Map();
+  const known = (map, read, data) => (chainId, address) => {
+    if (!map.has(address) && !write && data?.[address] !== undefined) map.set(address, data[address]);
+    const at = `${chainId}:${address}`;
+    if (!wanted.has(at)) wanted.set(at, { map, address, read: () => read(chainId, address) });
+    return map.get(address);
+  };
+  const token = known(tokens, readToken, before?.dataProvider.tokens), collection = known(collections, readName, before?.dataProvider.nftCollectionNames);
+  const show = (t, env) => display(render(descriptor, { chainId: t.chainId, from: t.from.toLowerCase(), to: t.to.toLowerCase(), value: t.value, input: t.input }, env));
+  const ask = (t) => show(t, { ...provider(t.chainId, {}), token: (a, chainId = t.chainId) => token(chainId, a) ?? null, registry: {
+    // the name of a token that is shown without an amount, of an account in the calls built here, or of a contract that has a descriptor
+    name: (a, types) => {
+      const name = (types?.includes('token') && token(t.chainId, a)?.name) || NAMES[a] || find(t.chainId, a)?.metadata.contractName;
+      if (name && (names.get(a) ?? name) !== name) throw new Error(`${a} is ${name} in one call and ${names.get(a)} in another`);
+      if (name) names.set(a, name);
+    },
+    collection: (a) => collection(t.chainId, a),
+  } });
+  calls.forEach(ask);
+  if (write) {
+    await Promise.all([...wanted.values()].map(async ({ map, address, read }) => {
+      const now = await read();
+      if (map.has(address) && layout(map.get(address)) !== layout(now)) throw new Error(`${address} is ${layout(now)} on one chain and ${layout(map.get(address))} on another`);
+      map.set(address, now);
+    }));
+    calls.forEach(ask); // the names of tokens
+  }
+  const dataProvider = { tokens: sorted(tokens), ...(names.size ? { addressNames: sorted(names) } : {}), ...(collections.size ? { nftCollectionNames: sorted(collections) } : {}) };
+  const tests = calls.map((t) => ({
+    description: `${describe(descriptor, t.chainId, t.input, t.content)}${t.note ? `, ${t.note}` : ''}${t.hash ? '' : ' (encoded; synthetic)'} - chain ${t.chainId}`,
+    rawTx: unsigned(t), from: getAddress(t.from), ...(t.hash ? { txHash: t.hash } : {}), expected: show(t, provider(t.chainId, dataProvider)),
+  }));
+  for (const [i, { description }] of tests.entries()) if (tests.findIndex((x) => x.description === description) !== i) throw new Error(`${file}: two tests are called "${description}"`);
+  return { dataProvider, tests };
+}
+
+let wrong = 0, total = 0;
+for (const file of Object.keys(REAL)) {
+  const name = named(file), at = `registry-tests/${name}.tests.json`, descriptor = json(`descriptors/${file}.json`), before = fs.existsSync(at) ? json(at) : undefined;
+  const content = await testsOf(file, descriptor, before), text = (head) => layout({ ...head, ...content }) + '\n';
+  const here = text({ descriptor: `../descriptors/${file}.json` });
+  total += content.tests.length;
+  if (registry) {
+    const folder = path.join(registry, 'registry/uniswap');
+    fs.writeFileSync(path.join(folder, `${name}.json`), layout({ ...descriptor, $schema: '../../specs/erc7730-v2.schema.json' }) + '\n');
+    fs.writeFileSync(path.join(folder, 'testsv2', `${name}.tests.json`), text({ $schema: '../../../specs/erc7730-tests-v2.schema.json', descriptor: `../${name}.json` }));
+  } else if (write) fs.writeFileSync(at, here);
+  else if (!before || here !== fs.readFileSync(at, 'utf8').replaceAll('\r\n', '\n')) {
+    wrong++;
+    const old = before?.tests ?? [], other = content.tests.filter((t, i) => layout(t) !== layout(old[i] ?? ''));
+    console.log(`WRONG ${at}: ${other.length} tests differ${other.length ? `, first "${other[0].description}"` : ''}`);
+  }
+  console.log(`${name}: ${content.tests.length} tests, ${REAL[file].length} of them real transactions`);
+}
+console.log(wrong ? `${wrong} files are not those that this script makes` : `${total} registry tests ${write ? 'written' : registry ? `written to ${registry}` : 'as expected'}`);
+process.exit(wrong ? 1 : 0);

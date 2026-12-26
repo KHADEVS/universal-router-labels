@@ -62,6 +62,8 @@ function layout(node, cur) {
     }
     case 'object': return Object.fromEntries(node.entries.map((e) => {
       if (!e.schema) refuse('custom encoding: an entry without a schema');
+      // allowed by the draft: a line of its own, or a value that has to be the right one. Not needed by these descriptors.
+      if (['label', 'format', 'params'].some((k) => k in e) || (e.visible ?? 'never') !== 'never') refuse('custom encoding: an entry that shows itself');
       if (e.offset) take(e.offset);
       return [e.name, layout(e.schema, cur)];
     }));
@@ -108,8 +110,8 @@ function resolve(path, scope) {
   }
   return rest.includes('[]') ? vals : vals[0];
 }
-// In `params`, `switch` and `interaction`, `.[]` is the element at the position being shown, in a list that has to be
-// as long as the one shown. `scope.step` is that position, in the innermost iteration.
+// In `params` and `switch`, `.[]` is the element at the position being shown, in a list that has to be as long as the
+// one shown. `scope.step` is that position, in the innermost iteration.
 function read(path, scope) {
   const v = resolve(path, scope);
   if (!path.includes('.[]')) return v;
@@ -124,8 +126,19 @@ function units(v, decimals) {
   const s = v.toString().padStart(decimals + 1, '0');
   return decimals ? trim(s.slice(0, -decimals) + '.' + s.slice(-decimals)) || '0' : s;
 }
+// written from its parts, since `toISOString` writes a year beyond 9999 in another way
+function date(seconds) {
+  const d = new Date(Number(seconds) * 1000), two = (n) => String(n).padStart(2, '0');
+  return { minute: `${d.getUTCFullYear()}-${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`, second: two(d.getUTCSeconds()) };
+}
+// A parameter can name a constant of the file, such as `$.metadata.constants.WETH9`, instead of holding the value. The
+// registry's file for the v3 position manager does.
+const written = (params = {}, scope) => Object.fromEntries(Object.entries(params).map(([k, x]) =>
+  [k, typeof x === 'string' && x.startsWith('$.') && k !== '$ref' && !k.endsWith('Path') ? read(x, scope) : x]));
+// `env.registry` is set when the values are written as in the tests of the ERC-7730 registry. It then gives the names
+// that the test file has for an address and for a collection of NFTs, and the sender is "Sender" there.
 function format(f, value, scope, env) {
-  const p = f.params ?? {};
+  const p = written(f.params, scope);
   switch (f.format ?? 'raw') {
     case 'tokenAmount': {
       const token = (p.token ?? read(p.tokenPath, scope)).toLowerCase();
@@ -140,20 +153,24 @@ function format(f, value, scope, env) {
       if (p.threshold && value >= BigInt(p.threshold)) return p.message;
       return `${units(value, env.native.decimals)} ${env.native.symbol}`;
     case 'addressName': {
-      let a = value.toLowerCase();
       // a flag for "the sender of this call": in a call the router forwards, that sender is the router
-      if (p.senderAddress?.some((x) => x.toLowerCase() === a)) a = scope.tx.from.toLowerCase();
-      if (env.registry) return getAddress(a);
+      const flag = p.senderAddress?.some((x) => x.toLowerCase() === value.toLowerCase());
+      const a = (flag ? scope.tx.from : value).toLowerCase();
+      if (env.registry) return flag && a === scope.names.you ? 'Sender' : env.registry.name(a, p.types) ?? getAddress(a);
       if (a === scope.names.you) return 'You';
       if (a === scope.names.router) return 'Uniswap router';
       if (p.types?.includes('token') && env.token(a)) return env.token(a).symbol;
-      return a === value.toLowerCase() ? value : getAddress(a);
+      return flag ? getAddress(a) : value;
     }
-    case 'nftName': return String(value);
-    case 'tokenTicker': return env.token(value.toLowerCase())?.symbol ?? `(unknown token ${value.toLowerCase()})`;
-    case 'date': if (value > 8640000000000n) return 'timestamp ' + value; // beyond what a date can show, e.g. type(uint48).max
-      if (env.registry) return new Date(Number(value) * 1000).toISOString().slice(0, 19).replace('T', ' ') + 'Z';
-      return new Date(Number(value) * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+    case 'nftName': {
+      const collection = env.registry?.collection(String(p.collection ?? read(p.collectionPath, scope)).toLowerCase());
+      return collection ? `${collection} #${value}` : String(value);
+    }
+    case 'date': {
+      if (value > 8640000000000n) return 'timestamp ' + value; // beyond what a date can show, e.g. type(uint48).max
+      const { minute, second } = date(value);
+      return env.registry ? `${minute}:${second}Z` : `${minute} UTC`;
+    }
     case 'unit': return `${units(value, p.decimals)}${p.base}`;
     case 'enum': {
       // keys match by value: `true` or 1 for a boolean, and an integer written in any way
@@ -162,7 +179,8 @@ function format(f, value, scope, env) {
       return names[Object.keys(names).find((x) => number(x) === v)] ?? refuse(`no name for ${v} in ${p.$ref}`);
     }
     case 'chainId': return env.chain?.(Number(value)) ?? `chain ${value}`;
-    default: return String(value);
+    case 'raw': return String(value);
+    default: refuse('format ' + f.format);
   }
 }
 const same = (a, b) => (typeof a === 'boolean' || typeof b === 'boolean' ? a === b : String(a).toLowerCase() === String(b).toLowerCase());
@@ -177,7 +195,7 @@ function show(fields, scope, env, out) {
     if (f.iteration !== undefined) { bundle(f, scope, env, out); continue; }
     if (f.fields) { group(f, scope, env, out); continue; }
     if (f.format === 'customEncoding') { if (f.visible !== undefined) refuse(NOT_READ); continue; } // decoded before the fields, see prepare()
-    if (f.interaction) { interaction(f, scope, env, out); continue; }
+    if (f.interaction) refuse('an interaction');
     if (f.value !== undefined) { constant(f, scope, env, out); continue; }
     const value = resolve(f.path, scope);
     if (!Array.isArray(value)) { showValue(f, value, scope, env, out); continue; }
@@ -186,8 +204,8 @@ function show(fields, scope, env, out) {
     value.forEach((v, at) => showValue(f, v, step(at), env, out));
   }
 }
-// allowed by the draft, not needed by these descriptors, so not read here
-const NOT_READ = 'visible on a field that is a switch, an interaction or a custom encoding';
+// allowed by the draft, not needed by these descriptors, so not read here; nor is an `interaction`
+const NOT_READ = 'visible on a field that is a switch or a custom encoding';
 // A field that looks nothing up. Here always the integer 0 with a `tokenAmount`, whose message says what happens to the token.
 function constant(f, scope, env, out) {
   if (f.path !== undefined || f.switch || f.visible !== undefined || !Number.isInteger(f.value)) refuse('a constant of this kind');
@@ -211,7 +229,7 @@ function showValue(f, v, scope, env, out) {
 // A bundle shows the first element of each of its lists, then the second of each. They must have the same length.
 function bundle(f, scope, env, out) {
   if (f.iteration !== 'bundled' || f.path !== undefined || f.label !== undefined) refuse('a group of this kind');
-  const lists = f.fields.map((x) => (x.path?.endsWith('.[]') && !x.interaction && x.format !== 'customEncoding' ? resolve(x.path, scope) : refuse('a bundled field of this kind')));
+  const lists = f.fields.map((x) => (x.path?.endsWith('.[]') && x.format !== 'customEncoding' ? resolve(x.path, scope) : refuse('a bundled field of this kind')));
   const of = lists[0].length;
   lists.forEach((l, k) => { if (l.length !== of) refuse(`${f.fields[k].path} has ${l.length} elements, ${of} expected`); });
   for (let at = 0; at < of; at++) f.fields.forEach((x, k) => showValue(x, lists[k][at], { ...scope, step: { at, of } }, env, out));
@@ -261,51 +279,31 @@ function showCase(c, payload, f, scope, env, out) {
 }
 
 const MAX_DEPTH = 4;
-// A nested call is a CALL unless its field says otherwise. The only delegatecall read here is that of a contract to
-// itself, as `multicall` does: it runs its own code on its own storage, which the draft counts as a call.
-const onlyCall = (x) => { if ((x.operation ?? 'CALL') !== 'CALL') refuse('a call that is, or can be, a delegatecall'); };
 const describesCall = (spec) => { if (spec.callTypes && !spec.callTypes.includes('CALL')) refuse('a function described for a delegatecall only'); };
-// ERC-7730's `calldata`: bytes that are a whole call to another contract. It is shown with the descriptor of that
-// contract, which the wallet has to hold; without one the call is refused, not shown as a hash.
+// ERC-7730's `calldata`: bytes that are a call, to another contract or to the same one. With a `selector` they are only
+// the arguments of that call. It is shown with the descriptor of the contract called, which the wallet has to hold;
+// without one the call is refused, not shown as a hash.
 function embedded(params, payload, scope, env) {
-  const callee = String(params.callee ?? read(params.calleePath, scope)).toLowerCase();
-  const itself = params.operation === 'DELEGATECALL' && callee === scope.tx.to.toLowerCase();
-  if (!itself) onlyCall(params);
+  const p = written(params, scope);
+  if (p.selectorPath || p.chainId || p.chainIdPath) refuse('a call of this kind'); // allowed too, and not needed here
+  const callee = String(p.callee ?? read(p.calleePath, scope)).toLowerCase(), itself = callee === scope.tx.to.toLowerCase();
+  // A nested call is a CALL unless its field says otherwise. The only delegatecall read here is that of a contract to
+  // itself, as `multicall` does: it runs its own code on its own storage, which the draft counts as a call.
+  const delegated = itself && p.operation === 'DELEGATECALL';
+  if (!delegated && (p.operation ?? 'CALL') !== 'CALL') refuse('a call that is, or can be, a delegatecall');
   const descriptor = itself ? scope.descriptor : env.descriptor?.(callee);
   if (!descriptor) refuse('no descriptor for the contract called, ' + callee);
   if ((scope.depth ?? 0) >= MAX_DEPTH) refuse('calls nested too deep');
-  // In a call, the contract that makes it is the sender. With command 0x14 the router also sends all the ETH it holds.
-  // That is in no argument, so the descriptor cannot say it (`amountPath`), and the call is shown without a value
-  // (README, point 8). In a delegatecall the sender, the contract and the value stay those of the outer call.
-  const inner = itself ? { ...scope.tx, input: payload } : { chainId: scope.tx.chainId, from: scope.tx.to, to: callee, value: 0n, input: payload };
-  const r = render(descriptor, inner, env, { names: scope.names, depth: (scope.depth ?? 0) + 1 });
-  return { label: r.intent, steps: r.fields };
-}
-
-// A call the contract builds itself. Only calls to the contract being described are followed: the format is
-// looked up in the same descriptor, and the arguments are the decoded values, not bytes.
-function interaction(f, scope, env, out) {
-  const i = f.interaction;
-  if (f.visible !== undefined) refuse(NOT_READ);
-  if (f.path?.includes('.[]')) refuse('one interaction for each element'); // not needed here either
-  onlyCall(i);
-  const to = i.callee ?? read(i.calleePath, scope);
-  if (String(to).toLowerCase() !== scope.tx.to.toLowerCase()) refuse('interaction with another contract');
-  if ((scope.depth ?? 0) >= MAX_DEPTH) refuse('interactions nested too deep');
-  const wanted = FunctionFragment.from('function ' + i.signature).format('sighash');
-  const found = Object.entries(scope.descriptor.display.formats).find(([s]) => FunctionFragment.from('function ' + s).format('sighash') === wanted);
-  if (!found) refuse('no format for ' + i.signature);
-  describesCall(found[1]);
-  const fn = FunctionFragment.from('function ' + found[0]);
-  // deep copy: prepare() replaces raw bytes by their decoded form
-  const args = structuredClone(Object.fromEntries(fn.inputs.map((p, k) => [p.name, read(i.args[k].path, scope)])));
-  // What the called format reads as @.value and @.from is what the interaction names. Without them the call
-  // carries no value, and its sender is the contract that makes it.
-  const value = i.amountPath ? BigInt(read(i.amountPath, scope)) : BigInt(i.amount ?? 0);
-  const from = i.spenderPath ? read(i.spenderPath, scope) : i.spender ?? scope.tx.to;
-  const inner = { ...scope, tx: { ...scope.tx, value, from }, args, local: undefined, here: undefined, step: undefined, depth: (scope.depth ?? 0) + 1 };
-  prepare(found[1].fields, inner.args);
-  show(found[1].fields, inner, env, out);
+  const input = p.selector ? p.selector + payload.slice(2) : payload;
+  // In a call, the contract that makes it is the sender and no value goes with it, unless the field says otherwise. With
+  // command 0x14 the router sends all the ETH it holds. No argument has that amount, so the call is shown without a value,
+  // and the descriptor has a line before it that says so (README, point 8). In a delegatecall the sender, the contract and
+  // the value stay those of the outer call.
+  const from = p.spenderPath ? read(p.spenderPath, scope) : p.spender ?? scope.tx.to;
+  const value = p.amountPath ? BigInt(read(p.amountPath, scope)) : BigInt(p.amount ?? 0);
+  const inner = delegated ? { ...scope.tx, input } : { chainId: scope.tx.chainId, from, to: callee, value, input };
+  const call = render(descriptor, inner, env, { names: scope.names, depth: (scope.depth ?? 0) + 1 });
+  return { label: call.intent, steps: call.fields, call };
 }
 
 // A descriptor is expanded once for each chain.
@@ -329,7 +327,17 @@ export function render(file, { chainId = 1, ...tx }, env, outer = {}) {
     const scope = { descriptor, names, depth: outer.depth, tx: { chainId, ...tx, value: BigInt(tx.value) }, args: decodeTuple([...fn.inputs], '0x' + tx.input.slice(10)) };
     prepare(spec.fields, scope.args);
     const out = []; show(spec.fields, scope, env, out);
-    return { intent: spec.intent, fields: out };
+    return { intent: spec.intent, sentence: sentence(spec, scope, env), owner: descriptor.metadata?.owner, fields: out };
   }
   refuse('unknown selector');
+}
+// `interpolatedIntent`: a sentence with the values of some fields in it. None of the descriptors here has one, but the
+// registry's file for the v3 position manager does, and the registry's tests compare it.
+function sentence(spec, scope, env) {
+  if (!env.registry || !spec.interpolatedIntent) return undefined;
+  if (/\{\{|\}\}/.test(spec.interpolatedIntent)) refuse('braces in an interpolated intent');
+  return spec.interpolatedIntent.replace(/\{([^}]*)\}/g, (_, path) => {
+    const f = spec.fields.find((x) => x.path === path) ?? refuse('no field for ' + path);
+    return format(f, resolve(path, scope), scope, env);
+  });
 }

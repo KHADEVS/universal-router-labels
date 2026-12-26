@@ -6,6 +6,8 @@ Every call starts with **Uniswap trade**, then **Native Amount** when ETH is sen
 
 A command with the high bit set may fail without cancelling the rest. Before its group comes **Allowed to Fail**: "Yes, the rest may continue".
 
+Command `0x14` takes along all the native currency that the router holds. Before its group comes **Sent with Next Step**: "Entire router balance" and that currency.
+
 ## Commands
 
 | Command | Group | Fields |
@@ -29,7 +31,7 @@ A command with the high bit set may fail without cancelling the rest. Before its
 | `0x11` V3_POSITION_MANAGER_PERMIT | that of the call | a whole call to the v3 position manager, shown with that contract's own descriptor |
 | `0x12` V3_POSITION_MANAGER_CALL | that of the call | a whole call to the v3 position manager, shown with that contract's own descriptor |
 | `0x14` V4_POSITION_MANAGER_CALL | that of the call | a whole call to the v4 position manager, shown with that contract's own descriptor |
-| `0x21` EXECUTE_SUB_PLAN | Sub-plan | the commands of the sub-plan, as below |
+| `0x21` EXECUTE_SUB_PLAN | Uniswap trade | a call of the router to itself: one group per command, from this same table |
 | `0x07` PAY_PORTION_FULL_PRECISION | Fee | **Fee** · **Fee Taken from** (always "Entire router balance") · **Fee Recipient** (`0x…01` shown as the sender, `0x…02` as "Uniswap router") |
 | `0x40` ACROSS_V4_DEPOSIT_V3 | Bridge | **Send** ("Entire router balance" for 2^255, ETH when `useNative`) · **Output on Destination** (refused when `outputToken` is zero, token looked up on the destination chain) · **Destination Chain** · **Recipient on Destination** · **Depositor (gets refund, can change recipient and amount)** · **Refunded if Not Filled by** · **Message for Recipient** (hidden when empty) |
 
@@ -84,8 +86,8 @@ A call starts with **Manage liquidity**, then **Native Amount** when a direct ca
 | `0x0d` SETTLE_PAIR | Pay | **Pay Pool** (always "Everything owed in") · **Pay Pool** (always "Everything owed in") |
 | `0x0e` TAKE | Take | **Take from Pool** ("All available" for 0) · **Recipient** (`0x…01` shown as the sender, `0x…02` as "Position manager") |
 | `0x11` TAKE_PAIR | Take | **Take from Pool** (always "All available") · **Take from Pool** (always "All available") · **Recipient** (`0x…01` shown as the sender, `0x…02` as "Position manager") |
-| `0x12` CLOSE_CURRENCY | Settle | **Pay or Take** (always "All that is open in") |
-| `0x13` CLEAR_OR_TAKE | Take | **Take from Pool** (always "All available") · **Forfeit if at Most** ("Unlimited" for 2^255) |
+| `0x12` CLOSE_CURRENCY | Settle | **Pay or Take** (always "All that is open in") · **Payer or Recipient** (the caller) |
+| `0x13` CLEAR_OR_TAKE | Take | **Take from Pool** (always "All available") · **Forfeit if at Most** ("Unlimited" for 2^255) · **Recipient** (the caller) |
 | `0x14` SWEEP | Collect | **Collect** (always "Entire balance") · **Recipient** (`0x…01` shown as the sender, `0x…02` as "Position manager") |
 | `0x15` WRAP | Wrap | **Wrap** ("As much as is owed, in" for 0, "Entire balance" for 2^255) |
 | `0x16` UNWRAP | Unwrap | **Unwrap** ("As much as is owed, in" for 0, "Entire balance" for 2^255) |
@@ -125,6 +127,8 @@ Any other function: refused.
 - **Unlimited** for 2^255 paid by the signer, where the router uses its own balance as the amount: anybody can raise it. For ETH the router can only pay what it holds, so there the word says too much.
 - `0x…01` is "you" and `0x…02` "Uniswap router" only where the router maps them. In the balance check and the batch transfer before 2.3, in `0x02` on the first router and in an Across deposit they are addresses that belong to nobody, and are shown as such.
 - **After this block** for a permit whose expiration is 0. Permit2 stores the time of the block instead, so the approval can be used until that block ends.
+- **Sent with Next Step** for `0x14`: no argument holds this amount, so the line says it in words. On Celo and Arc the native currency is an ERC-20 token too, and it can be what a swap has just bought (README, point 8).
+- **Payer or Recipient** for `CLOSE_CURRENCY`, and **Recipient** for `CLEAR_OR_TAKE`, show the caller, which is in no argument. Through the router that is the router, not the signer.
 - **Allowed to Fail** is shown whenever the flag is set, though on some commands it changes nothing (a swap or a sweep that fails cancels the call anyway).
 - A hook and its data are shown whenever the pool has one. The user cannot judge a hook, but should know there is one.
 - An Across deposit that names no output token is refused: a wallet could not say what arrives. The pool on Mainnet reverts it too (simulated).
@@ -135,5 +139,5 @@ Any other function: refused.
 - Each call of a `multicall` shows the ETH of the whole call again. It is sent once, and any of them can use it.
 - **Create pool if needed**: when the pool exists nothing happens, and the starting price shown is not its price.
 - **Amount Set by** on 2.3 names the contract that gives an amount. Whoever wrote the plan chose that contract.
-- On 2.2 and 2.3 the token that a v4 step names can be a permissions adapter. The signer then pays the token behind it, and no label can say which (README, point 15).
+- On 2.2 and 2.3 the token that a v4 step or a `SWEEP` names can be a permissions adapter. The token behind it is then the one that is paid or collected, and no label can say which (README, point 15).
 - Decoded and not shown: the tokens and fees between the two ends of a route, the price limits per hop, the tick spacing of a pool, the nonce, deadline and signature of a permit, who relays an Across deposit and from when, and what comes with the signature of `executeSigned`. None of them changes who is paid, or lets the signer pay more than what is shown. For the relayer of an Across deposit, that holds when the signer is the depositor: the relayer can then only make it wait until the date of the refund.

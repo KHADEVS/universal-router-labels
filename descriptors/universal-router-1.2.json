@@ -1000,25 +1000,11 @@
               }
             },
             "0x21": {
-              "(bytes commands,bytes[] inputs)": {
-                "intent": "Sub-plan",
-                "fields": [
-                  {
-                    "interaction": {
-                      "calleePath": "@.to",
-                      "spenderPath": "@.from",
-                      "signature": "execute(bytes,bytes[])",
-                      "args": [
-                        {
-                          "path": "~.commands"
-                        },
-                        {
-                          "path": "~.inputs"
-                        }
-                      ]
-                    }
-                  }
-                ]
+              "format": "calldata",
+              "params": {
+                "calleePath": "@.to",
+                "selector": "0x24856bc3",
+                "spenderPath": "@.from"
               }
             },
             "$default": "reject"

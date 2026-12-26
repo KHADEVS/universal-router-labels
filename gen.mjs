@@ -14,6 +14,7 @@ const deployments = (byChain) => ({ deployments: Object.entries(byChain).flatMap
 const map = (ids, value) => ({ $keyType: 'Chain ID', values: Object.fromEntries(ids.map((id) => [id, value(id)])) });
 const onThisChain = (name) => ({ map: `$.metadata.maps.${name}`, keyPath: '@.chainId' });
 
+const EXECUTE = '0x24856bc3'; // the selector of execute(bytes,bytes[])
 const FLAG_SENDER = '0x0000000000000000000000000000000000000001'; // ActionConstants.MSG_SENDER
 const NATIVE = '0x0000000000000000000000000000000000000000'; // Constants.ETH, Currency.wrap(address(0))
 const WHOLE_BALANCE = '0x8000000000000000000000000000000000000000000000000000000000000000'; // ActionConstants.CONTRACT_BALANCE
@@ -61,6 +62,9 @@ const poolFee = (path) => ({ path, label: 'Pool Fee', ...on(path, { '0x800000': 
 const newPool = (key, price) => [ poolToken(`${key}.currency0`), poolToken(`${key}.currency1`), poolFee(`${key}.fee`), hook(`${key}.hooks`),
   { path: price, label: 'Starting Price (sqrt, Q96)', format: 'raw' } ];
 const NATIVE_AMOUNT = { path: '@.value', label: 'Native Amount', format: 'amount', visible: { ifNotIn: [0] } };
+// Arguments that are read and not shown. They are listed, as in the registry's own files, so that nobody takes them for
+// forgotten: a nonce, a signature, and until when that signature could be used, which is now.
+const unseen = (byPath) => Object.entries(byPath).map(([path, label]) => ({ path, label, visible: 'never' }));
 
 // token (20) | fee (3) | token (20) | fee (3) | token (20) ... A length other than 20 + 23n is an error, which is
 // what stops an appended address from being shown as the output token (registry#3136). The entries are only read, by
@@ -209,12 +213,10 @@ export function build(version) {
     '0x11': forwarded('v3PositionManager'),
     '0x12': forwarded('v3PositionManager'),
     '0x14': forwarded('v4PositionManager'),
-    // A sub-plan is the router calling its own execute(commands, inputs). The router keeps its lock through that
-    // call, so 0x…01 still means the signer: `spenderPath` hands the signer on as the sender of the inner call,
-    // which would otherwise be the router.
-    '0x21': { '(bytes commands,bytes[] inputs)': { intent: 'Sub-plan', fields: [
-      { interaction: { calleePath: '@.to', spenderPath: '@.from', signature: 'execute(bytes,bytes[])', args: [{ path: '~.commands' }, { path: '~.inputs' }] } },
-    ] } },
+    // A sub-plan is the router calling its own execute(commands, inputs): the input holds the arguments of that call, and
+    // `selector` puts the function before them. The router keeps its lock through the call, so 0x…01 still means the
+    // signer: `spenderPath` hands the signer on as the sender, which would otherwise be the router (README, point 6).
+    '0x21': { format: 'calldata', params: { calleePath: '@.to', selector: EXECUTE, spenderPath: '@.from' } },
     ...(v21 ? { '0x07': { '(address token,address recipient,uint256 portion)': { intent: 'Fee', fields: [
       percent('~.portion', 'Fee', 16), all('Fee Taken from', whole.message, '~.token'), recipient('~.recipient', 'Fee Recipient') ] } } } : {}),
     // A deposit into the Across bridge. The router passes `depositor` and `recipient` to the pool as they are:
@@ -263,12 +265,19 @@ export function build(version) {
   // the other, and so does the format. The high bit of that byte allows the step to fail while the rest goes on. It is
   // shown when it is set, before the step it is about: what such a step promises may not happen (README, point 12).
   const plain = Object.keys(cases).filter((k) => k !== '$default').map(Number).sort((a, b) => a - b);
+  // Command 0x14 gives the position manager all the native currency that the router holds, and no argument says so. A
+  // line before the step does. Its value is the byte of the command, which is not shown: a threshold of 0 is always
+  // reached. It is hidden for the other commands, with or without the high bit and the bits that the router ignores.
+  // On Celo and Arc the native currency is an ERC-20 token too: this can be what a swap has just bought (README, point 8).
+  const others = [...Array(256).keys()].filter((byte) => plain.includes(byte & mask) && (byte & mask) !== 0x14);
   const definitions = {
     allowedToFail: { label: 'Allowed to Fail', format: 'enum', params: { $ref: '$.metadata.enums.allowedToFail', mask: '0x80' }, visible: { ifNotIn: plain } },
+    ...(older ? {} : { sentAlong: { label: 'Sent with Next Step', ...inNative(words(whole.message)), visible: { ifNotIn: others } } }),
     step: { label: 'Step', switch: { expression: { path: '#.commands.[]', mask }, cases } },
   };
+  const shared = (path, name) => ({ path, $ref: `$.display.definitions.${name}` });
   const steps = { iteration: 'bundled', fields: [
-    { path: '#.commands.[]', $ref: '$.display.definitions.allowedToFail' }, { path: '#.inputs.[]', $ref: '$.display.definitions.step' } ] };
+    shared('#.commands.[]', 'allowedToFail'), ...(older ? [] : [shared('#.commands.[]', 'sentAlong')]), shared('#.inputs.[]', 'step') ] };
   const ids = Object.keys(ROUTERS[version]);
   return {
     $schema: SCHEMA,
@@ -284,7 +293,8 @@ export function build(version) {
       // The route is also signed by a third party, for hooks that ask for it. That signature limits nothing for the user.
       ...(v21 ? { 'executeSigned(bytes commands,bytes[] inputs,bytes32 intent,bytes32 data,bool verifySender,bytes32 nonce,bytes signature,uint256 deadline)': {
         $id: 'execute signed', intent: 'Uniswap trade',
-        fields: [NATIVE_AMOUNT, steps, { path: '#.deadline', label: 'Valid Until', format: 'date', params: { encoding: 'timestamp' } }] } } : {}),
+        fields: [NATIVE_AMOUNT, steps, { path: '#.deadline', label: 'Valid Until', format: 'date', params: { encoding: 'timestamp' } },
+          ...unseen({ '#.intent': 'Intent', '#.data': 'Data', '#.verifySender': 'Verify Sender', '#.nonce': 'Nonce', '#.signature': 'Signature' })] } } : {}),
       // Not described: 2.3's executeNested, which is for a contract that holds the pool manager open, not for a person.
     } },
   };
@@ -336,11 +346,11 @@ export function buildPositions() {
       orZero('~.amount', 'Take from Pool', inToken('~.currency', words(AVAILABLE)), inToken('~.currency')), recipient() ] } },
     '0x11': { '(address currency0,address currency1,address recipient)': { intent: 'Take', fields: [
       ...[0, 1].map((k) => all('Take from Pool', AVAILABLE, `~.currency${k}`)), recipient() ] } },
-    // the caller pays, or is paid
-    '0x12': { '(address currency)': { intent: 'Settle', fields: [all('Pay or Take', 'All that is open in', '~.currency')] } },
+    // The caller pays, or is paid. Through the router that is the router, not the signer, so the caller is named.
+    '0x12': { '(address currency)': { intent: 'Settle', fields: [all('Pay or Take', 'All that is open in', '~.currency'), address('@.from', 'Payer or Recipient')] } },
     // the caller is paid, unless it is this amount or less: it is then given up
     '0x13': { '(address currency,uint256 amountMax)': { intent: 'Take', fields: [
-      all('Take from Pool', AVAILABLE, '~.currency'), amount('~.amountMax', 'Forfeit if at Most', '~.currency', unlimited())] } },
+      all('Take from Pool', AVAILABLE, '~.currency'), amount('~.amountMax', 'Forfeit if at Most', '~.currency', unlimited()), address('@.from', 'Recipient')] } },
     '0x14': { '(address currency,address to)': { intent: 'Collect', fields: [all('Collect', 'Entire balance', '~.currency'), recipient('~.to')] } },
     '0x15': { '(uint256 amount)': { intent: 'Wrap', fields: [wrapped('Wrap')] } },
     '0x16': { '(uint256 amount)': { intent: 'Unwrap', fields: [wrapped('Unwrap')] } },
@@ -353,7 +363,9 @@ export function buildPositions() {
   const transfer = (...more) => ({ intent: 'Transfer position NFT', fields: [nft('#.id'), address('#.to', 'Recipient'), address('#.from', 'From'), ...more] });
   const DETAILS = '(address token,uint160 amount,uint48 expiration,uint48 nonce)';
   // Permit2 checks that `owner` signed. The position manager goes on when it refuses, and shows no error.
-  const approval = (permit, details) => ({ intent: 'Approve', fields: [NATIVE_AMOUNT, ...details, address(`${permit}.spender`, 'Spender'), address('#.owner', 'Owner')] });
+  const approval = (permit, nonce, details) => ({ intent: 'Approve', fields: [NATIVE_AMOUNT, ...details, address(`${permit}.spender`, 'Spender'), address('#.owner', 'Owner'),
+    ...unseen({ [`${permit}.${nonce}`]: 'Nonce', [`${permit}.sigDeadline`]: 'Signature Deadline', '#.signature': 'Signature' })] });
+  const signed = unseen({ '#.deadline': 'Signature Deadline', '#.nonce': 'Nonce', '#.signature': 'Signature' });
   return {
     $schema: SCHEMA,
     context: { $id: 'Uniswap v4 Position Manager', contract: deployments(Object.fromEntries(Object.entries(CHAINS).map(([id, chain]) => [id, chain.v4PositionManager]))) },
@@ -371,20 +383,20 @@ export function buildPositions() {
       'multicall(bytes[] data)': { $id: 'multicall', intent: 'Batch position actions', fields: [
         NATIVE_AMOUNT, { path: '#.data.[]', label: 'Action', format: 'calldata', params: { calleePath: '@.to', operation: 'DELEGATECALL' } } ] },
       // nothing happens when the pool exists: the price is then the pool's, not this one
-      [`initializePool(${POOL.replace('poolKey', 'key')},uint160 sqrtPriceX96)`]: { $id: 'initialize pool', intent: 'Create pool if needed', fields: [NATIVE_AMOUNT, ...newPool('#.key', '#.sqrtPriceX96')] },
+      [`initializePool(${POOL.replace('poolKey', 'key')},uint160 sqrtPriceX96)`]: { $id: 'initialize pool', intent: 'Create pool if needed', fields: [NATIVE_AMOUNT, ...newPool('#.key', '#.sqrtPriceX96'), ...unseen({ '#.key.tickSpacing': 'Tick Spacing' })] },
       [`permit(address owner,(${DETAILS} details,address spender,uint256 sigDeadline) permitSingle,bytes signature)`]: { $id: 'permit2 permit',
-        ...approval('#.permitSingle', [amount('#.permitSingle.details.amount', 'Allow Spending', '#.permitSingle.details.token', unlimited(MAX_U160)), expiry('#.permitSingle.details.expiration')]) },
+        ...approval('#.permitSingle', 'details.nonce', [amount('#.permitSingle.details.amount', 'Allow Spending', '#.permitSingle.details.token', unlimited(MAX_U160)), expiry('#.permitSingle.details.expiration')]) },
       [`permitBatch(address owner,(${DETAILS}[] details,address spender,uint256 sigDeadline) _permitBatch,bytes signature)`]: { $id: 'permit2 permit batch',
-        ...approval('#._permitBatch', [{ path: '#._permitBatch.details.[]', fields: [amount('amount', 'Allow Spending', 'token', unlimited(MAX_U160)), expiry('expiration')] }]) },
+        ...approval('#._permitBatch', 'details.[].nonce', [{ path: '#._permitBatch.details.[]', fields: [amount('amount', 'Allow Spending', 'token', unlimited(MAX_U160)), expiry('expiration')] }]) },
       'transferFrom(address from,address to,uint256 id)': { $id: 'transfer', ...transfer() },
       'safeTransferFrom(address from,address to,uint256 id)': { $id: 'safe transfer', ...transfer() },
       'safeTransferFrom(address from,address to,uint256 id,bytes data)': { $id: 'safe transfer with data', ...transfer(given('#.data', 'Data for Recipient')) },
       'approve(address spender,uint256 id)': { $id: 'approve', intent: 'Approve position operator', fields: [operator, nft('#.id')] },
       'setApprovalForAll(address operator,bool approved)': { $id: 'approve for all', intent: 'Set operator for all NFTs', fields: [access, address('#.operator', 'Operator')] },
       // two approvals that the owner of the position signed, for anybody to send
-      'permit(address spender,uint256 tokenId,uint256 deadline,uint256 nonce,bytes signature)': { $id: 'permit', intent: 'Approve operator by permit', fields: [NATIVE_AMOUNT, operator, nft('#.tokenId')] },
+      'permit(address spender,uint256 tokenId,uint256 deadline,uint256 nonce,bytes signature)': { $id: 'permit', intent: 'Approve operator by permit', fields: [NATIVE_AMOUNT, operator, nft('#.tokenId'), ...signed] },
       'permitForAll(address owner,address operator,bool approved,uint256 deadline,uint256 nonce,bytes signature)': { $id: 'permit for all', intent: 'Set operator for all NFTs by permit', fields: [
-        NATIVE_AMOUNT, access, address('#.operator', 'Operator'), address('#.owner', 'Owner')] },
+        NATIVE_AMOUNT, access, address('#.operator', 'Operator'), address('#.owner', 'Owner'), ...signed] },
       'revokeNonce(uint256 nonce)': { $id: 'revoke nonce', intent: 'Cancel a signed permit', fields: [NATIVE_AMOUNT, raw('#.nonce', 'Permit Nonce')] },
       // a subscriber is a contract that is called when the position changes, for example to pay rewards
       'subscribe(uint256 tokenId,address newSubscriber,bytes data)': { $id: 'subscribe', intent: 'Subscribe position', fields: [

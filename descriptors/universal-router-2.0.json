@@ -138,6 +138,96 @@
           ]
         }
       },
+      "sentAlong": {
+        "label": "Sent with Next Step",
+        "format": "tokenAmount",
+        "params": {
+          "token": "0x0000000000000000000000000000000000000000",
+          "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+          "threshold": "0x00",
+          "message": "Entire router balance"
+        },
+        "visible": {
+          "ifNotIn": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            16,
+            17,
+            18,
+            19,
+            33,
+            64,
+            65,
+            66,
+            67,
+            68,
+            69,
+            70,
+            72,
+            73,
+            74,
+            75,
+            76,
+            77,
+            78,
+            80,
+            81,
+            82,
+            83,
+            97,
+            128,
+            129,
+            130,
+            131,
+            132,
+            133,
+            134,
+            136,
+            137,
+            138,
+            139,
+            140,
+            141,
+            142,
+            144,
+            145,
+            146,
+            147,
+            161,
+            192,
+            193,
+            194,
+            195,
+            196,
+            197,
+            198,
+            200,
+            201,
+            202,
+            203,
+            204,
+            205,
+            206,
+            208,
+            209,
+            210,
+            211,
+            225
+          ]
+        }
+      },
       "step": {
         "label": "Step",
         "switch": {
@@ -1766,25 +1856,11 @@
               }
             },
             "0x21": {
-              "(bytes commands,bytes[] inputs)": {
-                "intent": "Sub-plan",
-                "fields": [
-                  {
-                    "interaction": {
-                      "calleePath": "@.to",
-                      "spenderPath": "@.from",
-                      "signature": "execute(bytes,bytes[])",
-                      "args": [
-                        {
-                          "path": "~.commands"
-                        },
-                        {
-                          "path": "~.inputs"
-                        }
-                      ]
-                    }
-                  }
-                ]
+              "format": "calldata",
+              "params": {
+                "calleePath": "@.to",
+                "selector": "0x24856bc3",
+                "spenderPath": "@.from"
               }
             },
             "$default": "reject"
@@ -1813,6 +1889,10 @@
               {
                 "path": "#.commands.[]",
                 "$ref": "$.display.definitions.allowedToFail"
+              },
+              {
+                "path": "#.commands.[]",
+                "$ref": "$.display.definitions.sentAlong"
               },
               {
                 "path": "#.inputs.[]",
@@ -1850,6 +1930,10 @@
               {
                 "path": "#.commands.[]",
                 "$ref": "$.display.definitions.allowedToFail"
+              },
+              {
+                "path": "#.commands.[]",
+                "$ref": "$.display.definitions.sentAlong"
               },
               {
                 "path": "#.inputs.[]",

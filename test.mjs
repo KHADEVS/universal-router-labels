@@ -7,6 +7,7 @@ import { problems } from './rules.mjs';
 import { expand } from './expand.mjs';
 import { CHAINS as DEPLOYED } from './gen.mjs';
 import { byContract, find } from './lookup.mjs';
+import { display, provider } from './registry.mjs';
 
 const c = AbiCoder.defaultAbiCoder();
 const load = (v) => JSON.parse(fs.readFileSync(`descriptors/universal-router-${v}.json`));
@@ -106,6 +107,11 @@ it('a permit with an expiration of 0 is good until the block ends, not since 197
   // Simulated on Mainnet: in the same block the spender takes 1,000 USDC, in the next one it is refused.
   for (const [d, to] of ROUTERS) assert.equal(shown(d, tx('0x0a', [permitted(USDC, 10n ** 9n, 0n)], { to }))[2], 'Approval Expires: After this block');
   assert.equal(shown(D20, tx('0x0a', [permitted(USDC, 10n ** 9n, MAX48)]))[2], 'Approval Expires: Never');
+});
+test('a year beyond 9999 is written like the others, and a time that no date can show by its number', () => {
+  const ends = (expiration) => flat(render(D20, tx('0x0a', [permitted(USDC, 10n ** 9n, expiration)]), env))[2];
+  assert.deepEqual([253402300799n, 253402300800n, 8640000000000n, 8640000000001n].map(ends),
+    ['9999-12-31 23:59 UTC', '10000-01-01 00:00 UTC', '275760-09-13 00:00 UTC', 'timestamp 8640000000001'].map((x) => `Approval Expires: ${x}`));
 });
 it('the revert-allowed flag is shown, and hides nothing', () => {
   const swap = [v3(path(DAI, 500, USDC))];
@@ -270,10 +276,11 @@ const mint = (owner, key = [ZERO, USDC, 500, 10, ZERO]) => c.encode([KEY, 'int24
   [key, -887220, 887220, 10n ** 12n, 10n ** 18n, 3900n * 10n ** 6n, owner, '0x']);
 const pair = (a, b) => c.encode(['address', 'address'], [a, b]);
 // SETTLE and TAKE have the same input in the router and in the position manager
+const ALONG = 'Sent with Next Step: Entire router balance ETH'; // comes before each command 0x14
 const settle = (token, n, byUser) => c.encode(['address', 'uint256', 'bool'], [token, n, byUser]), take = (token, to, n) => c.encode(['address', 'address', 'uint256'], [token, to, n]);
 it('v4 position: creating a position through the router shows the amounts, the range, the owner and the fee of the pool', () => {
   assert.deepEqual(shown(D20, tx('0x14', [liquidity('0x020d', [mint(ME, [WETH, USDC, 500, 10, ZERO]), pair(WETH, USDC)])])), [
-    'Maximum to Send: 1 WETH', 'Maximum to Send: 3900 USDC', 'Liquidity: 1000000000000', 'Lower Tick: -887220', 'Upper Tick: 887220', 'Position Owner: You', 'Pool Fee: 0.05%',
+    ALONG, 'Maximum to Send: 1 WETH', 'Maximum to Send: 3900 USDC', 'Liquidity: 1000000000000', 'Lower Tick: -887220', 'Upper Tick: 887220', 'Position Owner: You', 'Pool Fee: 0.05%',
     'Pay Pool: Everything owed in WETH', 'Pay Pool: Everything owed in USDC', 'Valid Until: 2026-11-25 09:46 UTC', 'Valid Until: 2026-11-25 09:46 UTC']);
 });
 it('v4 position: two pools of the same pair that differ by their fee alone do not look the same', () => {
@@ -285,8 +292,31 @@ it('v4 position: two pools of the same pair that differ by their fee alone do no
 it('v4 position: the native currency is named where an action carries no amount', () => {
   const who = (...a) => c.encode(a.map(() => 'address'), a);
   assert.deepEqual(shown(D20, tx('0x14', [liquidity('0x0d11121314', [pair(ZERO, USDC), who(ZERO, USDC, ME), who(ZERO), c.encode(['address', 'uint256'], [ZERO, 1n]), who(ZERO, ME)])])).slice(0, -2), [
-    'Pay Pool: Everything owed in ETH', 'Pay Pool: Everything owed in USDC', 'Take from Pool: All available ETH', 'Take from Pool: All available USDC', 'Recipient: You',
-    'Pay or Take: All that is open in ETH', 'Take from Pool: All available ETH', 'Forfeit if at Most: 0.000000000000000001 ETH', 'Collect: Entire balance ETH', 'Recipient: You']);
+    ALONG, 'Pay Pool: Everything owed in ETH', 'Pay Pool: Everything owed in USDC', 'Take from Pool: All available ETH', 'Take from Pool: All available USDC', 'Recipient: You',
+    'Pay or Take: All that is open in ETH', 'Payer or Recipient: Uniswap router', 'Take from Pool: All available ETH', 'Forfeit if at Most: 0.000000000000000001 ETH', 'Recipient: Uniswap router', 'Collect: Entire balance ETH', 'Recipient: You']);
+});
+it('v4 position: the router sends all the ETH it holds with the call, and a line before the step says so', () => {
+  // No argument holds this amount. Simulated on Celo, where CELO is an ERC-20 token too: a swap of the signer buys CELO for the
+  // router, a call without any action takes it along, and a stranger collects it from the position manager.
+  const call = [liquidity('0x', [])], until = 'Valid Until: 2026-11-25 09:46 UTC';
+  for (const [d, to] of WITH_V4) {
+    assert.deepEqual(shown(d, tx('0x14', call, { to })), [ALONG, until, until]);
+    assert.deepEqual(shown(d, tx('0x94', call, { to })), [MAY_FAIL, ALONG, until, until]);
+    // of the 256 bytes that a command can be, only those that the router reads as 0x14
+    const [, along, step] = expand(d, 1).display.formats['execute(bytes commands,bytes[] inputs)'].fields.find((f) => f.iteration).fields;
+    const read = (byte) => byte & Number(step.switch.expression.mask), known = Object.keys(step.switch.cases).filter((k) => k !== '$default').map(Number);
+    for (let byte = 0; byte < 256; byte++) if (known.includes(read(byte))) assert.equal(!along.visible.ifNotIn.includes(byte), read(byte) === 0x14, `command ${byte}`);
+  }
+  for (const [k, flag] of [['0x54', 'No'], ['0xd4', 'Yes, the rest may continue']]) assert.deepEqual(shown(D20, tx(k, call)).slice(0, 2), [`Allowed to Fail: ${flag}`, ALONG]); // with a bit that 2.0 ignores
+  const celo = { ...env, native: { symbol: 'CELO', decimals: 18 }, descriptor: (a) => find(42220, a) }, [to] = [D21.context.contract.deployments.find((x) => x.chainId === 42220).address];
+  assert.equal(flat(render(D21, { ...tx('0x14', call, { to }), chainId: 42220 }, celo))[0], 'Sent with Next Step: Entire router balance CELO');
+});
+it('v4 position: the two actions that pay the caller name it', () => {
+  // Simulated on Mainnet: 1,000 USDC of the signer go through the position manager and end in the router, where anybody can take them.
+  const params = [settle(USDC, WHOLE, false), c.encode(['address'], [USDC]), c.encode(['address', 'uint256'], [USDC, 0n])];
+  const ends = (l) => l.filter((x) => / or Recipient: |^Recipient: /.test(x));
+  assert.deepEqual(ends(shown(D20, tx('0x14', [liquidity('0x0b1213', params)]))), ['Payer or Recipient: Uniswap router', 'Recipient: Uniswap router']);
+  assert.deepEqual(ends(shown(DPM, { from: ME, to: V4_POSITIONS, value: 0n, input: liquidity('0x0b1213', params) })), ['Payer or Recipient: You', 'Recipient: You']);
 });
 it('v4 position: through the router, the owner 0x…01 is the router, not the signer, and 0x…02 the position manager', () => {
   assert.ok(shown(D20, tx('0x14', [liquidity('0x02', [mint(FLAG_ME)])])).includes('Position Owner: Uniswap router'));
@@ -298,19 +328,19 @@ it('v4 position: another owner, and what is left sent elsewhere, are shown', () 
 });
 it('v4 position: what is paid from the position manager, and what may be given up, are shown', () => {
   const clear = c.encode(['address', 'uint256'], [USDC, 5n * 10n ** 6n]);
-  assert.deepEqual(shown(D20, tx('0x14', [liquidity('0x0b13', [settle(USDC, 0n, false), clear])])).slice(0, 4), ['Pay Pool: Everything owed in USDC', 'Paid by Caller: false', 'Take from Pool: All available USDC', 'Forfeit if at Most: 5 USDC']);
+  assert.deepEqual(shown(D20, tx('0x14', [liquidity('0x0b13', [settle(USDC, 0n, false), clear])])).slice(1, 6), ['Pay Pool: Everything owed in USDC', 'Paid by Caller: false', 'Take from Pool: All available USDC', 'Forfeit if at Most: 5 USDC', 'Recipient: Uniswap router']);
 });
 it('v4 position: an amount that stands for something else is said in words', () => {
   const amount = (n) => c.encode(['uint256'], [n]);
   assert.deepEqual(shown(D20, tx('0x14', [liquidity('0x151516160e0e0b0b0b13', [amount(0n), amount(WHOLE), amount(0n), amount(10n ** 18n), take(ZERO, ME, 0n), take(USDC, ME, 5n * 10n ** 6n),
-    settle(ZERO, 0n, false), settle(WETH, WHOLE, false), settle(WETH, WHOLE, true), c.encode(['address', 'uint256'], [USDC, NO_LIMIT])])])).slice(0, -2), [
+    settle(ZERO, 0n, false), settle(WETH, WHOLE, false), settle(WETH, WHOLE, true), c.encode(['address', 'uint256'], [USDC, NO_LIMIT])])])).slice(1, -2), [
     'Wrap: As much as is owed, in ETH', 'Wrap: Entire balance ETH', 'Unwrap: As much as is owed, in ETH', 'Unwrap: 1 ETH',
     'Take from Pool: All available ETH', 'Recipient: You', 'Take from Pool: 5 USDC', 'Recipient: You',
-    'Pay Pool: Everything owed in ETH', 'Paid by Caller: false', 'Pay Pool: Entire balance WETH', 'Paid by Caller: false', 'Pay Pool: Unlimited WETH', 'Take from Pool: All available USDC', 'Forfeit if at Most: Unlimited USDC']);
+    'Pay Pool: Everything owed in ETH', 'Paid by Caller: false', 'Pay Pool: Entire balance WETH', 'Paid by Caller: false', 'Pay Pool: Unlimited WETH', 'Take from Pool: All available USDC', 'Forfeit if at Most: Unlimited USDC', 'Recipient: Uniswap router']);
 });
 it('v4 position: adding to a position is shown raw, though the router would revert', () => {
   const add = c.encode(['uint256', 'uint256', 'uint128', 'uint128', 'bytes'], [77n, 10n ** 9n, 5n, 6n, '0x']);
-  assert.deepEqual(shown(D20, tx('0x14', [liquidity('0x00', [add])])).slice(0, 4), ['Position: 77', 'Liquidity to Add: 1000000000', 'Max Token0 (raw): 5', 'Max Token1 (raw): 6']);
+  assert.deepEqual(shown(D20, tx('0x14', [liquidity('0x00', [add])])).slice(1, 5), ['Position: 77', 'Liquidity to Add: 1000000000', 'Max Token0 (raw): 5', 'Max Token1 (raw): 6']);
 });
 it('v4 position: removing, closing, adding what is open, and a position made from it', () => {
   const params = [c.encode(['uint256', 'uint256', 'uint128', 'uint128', 'bytes'], [77n, 10n ** 9n, 5n, 6n, '0x12']), c.encode(['uint256', 'uint128', 'uint128', 'bytes'], [78n, 7n, 8n, '0x34']), c.encode(['uint256', 'uint128', 'uint128', 'bytes'], [79n, 9n, 10n, '0x56']),
@@ -606,6 +636,10 @@ it('inside a sub-plan, 0x…01 is still the signer', () => {
     assert.ok(shown(d, tx('0x21', [sub], { to })).includes('Recipient: You'));
   }
 });
+test('a sub-plan is one step, a call to the router itself', () => {
+  const [step] = render(D20, tx('0x21', [subPlan]), env).fields;
+  assert.deepEqual([step.group, step.label, step.steps[0].label], ['Step', 'Uniswap trade', 'Collect']);
+});
 it('sub-plans nested too deep are refused', () => {
   let sub = c.encode(['bytes', 'bytes[]'], ['0x00', [v3(path(DAI, 500, USDC))]]);
   for (let i = 0; i < 5; i++) sub = c.encode(['bytes', 'bytes[]'], ['0x21', [sub]]);
@@ -737,6 +771,33 @@ test('a field keeps what it says itself over the definition it names', () => {
   assert.throws(() => expand(file({ path: '#.a', $ref: '$.display.definitions.other' }), 1), /no definition/);
   const loop = { again: { switch: { expression: { path: '#.a' }, cases: { '0x00': { '(uint256 b)': { fields: [{ path: '~.b', $ref: '$.display.definitions.again' }] } } } } } };
   assert.throws(() => expand(file({ path: '#.a', $ref: '$.display.definitions.again' }, loop), 1), /contains itself/);
+});
+
+// --- what the reader does with other files ---
+test('a parameter can name a constant of the file', () => {
+  const calls = new Interface(['function unwrapWETH9(uint256,address)']); // the registry's file for the v3 position manager
+  assert.deepEqual(flat(render(CALLED[V3_POSITIONS], { from: ME, to: V3_POSITIONS, value: 0n, input: calls.encodeFunctionData('unwrapWETH9', [10n ** 18n, ME]) }, env)), ['Minimum to Unwrap: 1 WETH', 'Recipient: You']);
+});
+test('a format or an entry that the reader does not know is refused, not left out', () => {
+  const calls = new Interface(['function f(bytes)']), file = (field) => ({ metadata: {}, display: { formats: { 'f(bytes data)': { intent: 'F', fields: [{ path: '#.data', ...field }] } } } });
+  const lines = (field) => flat(render(file(field), { from: ME, to: BAD, value: 0n, input: calls.encodeFunctionData('f', [BAD]) }, env));
+  const packed = (entry) => ({ format: 'customEncoding', params: { type: 'object', entries: [{ name: 'to', schema: { type: 'packed_address', length: 20 }, ...entry }] } });
+  assert.deepEqual([lines({ label: 'Data' }), lines({ label: 'Data', format: 'raw' }), lines(packed({ visible: 'never' }))], [[`Data: ${BAD}`], [`Data: ${BAD}`], []]);
+  assert.throws(() => lines({ label: 'Data', format: 'tokenTicker' }), /format tokenTicker/);
+  for (const entry of [{ label: 'To', format: 'addressName' }, { format: 'raw' }, { visible: { mustMatch: [ME] } }, { visible: 'always' }]) assert.throws(() => lines(packed(entry)), /an entry that shows itself/);
+});
+
+// --- the tests of the registry ---
+test('a display for the registry: steps in one list, a call inside the call on its own, and the names that the test gives', () => {
+  const sub = c.encode(['bytes', 'bytes[]'], ['0x0004', [v3(path(DAI, 500, USDC)), c.encode(['address', 'address', 'uint256'], [WETH, S_OWNER, 10n ** 18n])]]);
+  const plan = tx('0x0b21', [c.encode(['address', 'uint256'], [FLAG_ROUTER, 10n ** 18n]), sub], { value: 10n ** 18n }), line = (label, value) => ({ label, value });
+  assert.deepEqual(display(render(D20, plan, provider(1, { tokens: TOKENS, addressNames: { [S_OWNER]: 'Savings', [R20]: 'Universal Router' } }))), {
+    intent: 'Uniswap trade', owner: 'Uniswap Labs', fields: [
+      line('Native Amount', '1 ETH'), line('Wrap', '1 ETH'), line('Recipient', 'Uniswap router'),
+      line('Step', { intent: 'Uniswap trade', owner: 'Uniswap Labs', fields: [
+        line('Send', '1000 DAI'), line('Minimum Output', '990 USDC'), line('Recipient', 'Sender'), line('Collect All, at Least', '1 WETH'), line('Recipient', 'Savings')] }),
+      line('Valid Until', '2026-11-25 09:46:40Z')],
+  });
 });
 
 // --- the rules of the draft that its JSON schema does not check ---
