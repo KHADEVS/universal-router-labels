@@ -7,6 +7,62 @@
         {
           "chainId": 1,
           "address": "0x3fC91A3afd70395Cd496C647d5a6CC9D4B2b7FAD"
+        },
+        {
+          "chainId": 10,
+          "address": "0xCb1355ff08Ab38bBCE60111F1bb2B784bE25D7e8"
+        },
+        {
+          "chainId": 10,
+          "address": "0xeC8B0F7Ffe3ae75d7FfAb09429e3675bb63503e4"
+        },
+        {
+          "chainId": 56,
+          "address": "0x4Dae2f939ACf50408e13d58534Ff8c2776d45265"
+        },
+        {
+          "chainId": 56,
+          "address": "0xeC8B0F7Ffe3ae75d7FfAb09429e3675bb63503e4"
+        },
+        {
+          "chainId": 137,
+          "address": "0xec7BE89e9d109e7e3Fec59c222CF297125FEFda2"
+        },
+        {
+          "chainId": 137,
+          "address": "0x643770E279d5D0733F21d6DC03A8efbABf3255B4"
+        },
+        {
+          "chainId": 480,
+          "address": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+        },
+        {
+          "chainId": 8453,
+          "address": "0x3fC91A3afd70395Cd496C647d5a6CC9D4B2b7FAD"
+        },
+        {
+          "chainId": 8453,
+          "address": "0xeC8B0F7Ffe3ae75d7FfAb09429e3675bb63503e4"
+        },
+        {
+          "chainId": 42161,
+          "address": "0x5E325eDA8064b456f4781070C0738d849c824258"
+        },
+        {
+          "chainId": 42161,
+          "address": "0xeC8B0F7Ffe3ae75d7FfAb09429e3675bb63503e4"
+        },
+        {
+          "chainId": 42220,
+          "address": "0x643770E279d5D0733F21d6DC03A8efbABf3255B4"
+        },
+        {
+          "chainId": 43114,
+          "address": "0x4Dae2f939ACf50408e13d58534Ff8c2776d45265"
+        },
+        {
+          "chainId": 43114,
+          "address": "0x82635AF6146972cD6601161c4472ffe97237D292"
         }
       ]
     }
@@ -25,6 +81,951 @@
     }
   },
   "display": {
+    "definitions": {
+      "allowedToFail": {
+        "label": "Allowed to Fail",
+        "format": "enum",
+        "params": {
+          "$ref": "$.metadata.enums.allowedToFail",
+          "mask": "0x80"
+        },
+        "visible": {
+          "ifNotIn": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            33
+          ]
+        }
+      },
+      "step": {
+        "label": "Step",
+        "switch": {
+          "expression": {
+            "path": "#.commands.[]",
+            "mask": "0x3f"
+          },
+          "cases": {
+            "0x00": {
+              "(address recipient,uint256 amountIn,uint256 amountOutMinimum,bytes path,bool payerIsUser)": {
+                "intent": "Swap",
+                "fields": [
+                  {
+                    "path": "~.path",
+                    "format": "customEncoding",
+                    "params": {
+                      "type": "object",
+                      "entries": [
+                        {
+                          "name": "first",
+                          "visible": "never",
+                          "schema": {
+                            "type": "packed_address",
+                            "length": 20
+                          }
+                        },
+                        {
+                          "name": "hops",
+                          "schema": {
+                            "type": "sequence",
+                            "element": {
+                              "type": "object",
+                              "entries": [
+                                {
+                                  "name": "fee",
+                                  "visible": "never",
+                                  "schema": {
+                                    "type": "packed_uint",
+                                    "length": 3
+                                  }
+                                },
+                                {
+                                  "name": "token",
+                                  "visible": "never",
+                                  "schema": {
+                                    "type": "packed_address",
+                                    "length": 20
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "path": "~.amountIn",
+                    "label": "Send",
+                    "switch": {
+                      "expression": {
+                        "path": "~.payerIsUser"
+                      },
+                      "cases": {
+                        "0x00": {
+                          "format": "tokenAmount",
+                          "params": {
+                            "tokenPath": "~.path.first",
+                            "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                            "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
+                            "message": "Entire router balance"
+                          }
+                        },
+                        "0x01": {
+                          "format": "tokenAmount",
+                          "params": {
+                            "tokenPath": "~.path.first",
+                            "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                            "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
+                            "message": "Unlimited"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "path": "~.amountOutMinimum",
+                    "label": "Minimum Output",
+                    "format": "tokenAmount",
+                    "params": {
+                      "tokenPath": "~.path.hops.[-1].token",
+                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                    }
+                  },
+                  {
+                    "path": "~.recipient",
+                    "label": "Recipient",
+                    "switch": {
+                      "expression": {
+                        "path": "~.recipient"
+                      },
+                      "cases": {
+                        "0x02": {
+                          "label": "Uniswap router"
+                        },
+                        "$default": {
+                          "format": "addressName",
+                          "params": {
+                            "types": [
+                              "eoa",
+                              "contract"
+                            ],
+                            "sources": [
+                              "local",
+                              "ens"
+                            ],
+                            "senderAddress": [
+                              "0x0000000000000000000000000000000000000001"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "path": "~.payerIsUser",
+                    "label": "Paid by you",
+                    "format": "raw",
+                    "visible": {
+                      "ifNotIn": [
+                        true
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            "0x01": {
+              "(address recipient,uint256 amountOut,uint256 amountInMaximum,bytes path,bool payerIsUser)": {
+                "intent": "Swap",
+                "fields": [
+                  {
+                    "path": "~.path",
+                    "format": "customEncoding",
+                    "params": {
+                      "type": "object",
+                      "entries": [
+                        {
+                          "name": "first",
+                          "visible": "never",
+                          "schema": {
+                            "type": "packed_address",
+                            "length": 20
+                          }
+                        },
+                        {
+                          "name": "hops",
+                          "schema": {
+                            "type": "sequence",
+                            "element": {
+                              "type": "object",
+                              "entries": [
+                                {
+                                  "name": "fee",
+                                  "visible": "never",
+                                  "schema": {
+                                    "type": "packed_uint",
+                                    "length": 3
+                                  }
+                                },
+                                {
+                                  "name": "token",
+                                  "visible": "never",
+                                  "schema": {
+                                    "type": "packed_address",
+                                    "length": 20
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "path": "~.amountInMaximum",
+                    "label": "Maximum to Send",
+                    "format": "tokenAmount",
+                    "params": {
+                      "tokenPath": "~.path.hops.[-1].token",
+                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                      "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
+                      "message": "Unlimited"
+                    }
+                  },
+                  {
+                    "path": "~.amountOut",
+                    "label": "Exact Output",
+                    "format": "tokenAmount",
+                    "params": {
+                      "tokenPath": "~.path.first",
+                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                    }
+                  },
+                  {
+                    "path": "~.recipient",
+                    "label": "Recipient",
+                    "switch": {
+                      "expression": {
+                        "path": "~.recipient"
+                      },
+                      "cases": {
+                        "0x02": {
+                          "label": "Uniswap router"
+                        },
+                        "$default": {
+                          "format": "addressName",
+                          "params": {
+                            "types": [
+                              "eoa",
+                              "contract"
+                            ],
+                            "sources": [
+                              "local",
+                              "ens"
+                            ],
+                            "senderAddress": [
+                              "0x0000000000000000000000000000000000000001"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "path": "~.payerIsUser",
+                    "label": "Paid by you",
+                    "format": "raw",
+                    "visible": {
+                      "ifNotIn": [
+                        true
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            "0x02": {
+              "(address token,address recipient,uint160 amount)": {
+                "intent": "Send",
+                "fields": [
+                  {
+                    "path": "~.amount",
+                    "label": "Send",
+                    "format": "tokenAmount",
+                    "params": {
+                      "tokenPath": "~.token",
+                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                    }
+                  },
+                  {
+                    "path": "~.recipient",
+                    "label": "Recipient",
+                    "switch": {
+                      "expression": {
+                        "path": "~.recipient"
+                      },
+                      "cases": {
+                        "0x02": {
+                          "label": "Uniswap router"
+                        },
+                        "$default": {
+                          "format": "addressName",
+                          "params": {
+                            "types": [
+                              "eoa",
+                              "contract"
+                            ],
+                            "sources": [
+                              "local",
+                              "ens"
+                            ],
+                            "senderAddress": [
+                              "0x0000000000000000000000000000000000000001"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "0x04": {
+              "(address token,address recipient,uint160 amountMinimum)": {
+                "intent": "Collect",
+                "fields": [
+                  {
+                    "path": "~.amountMinimum",
+                    "label": "Collect All, at Least",
+                    "format": "tokenAmount",
+                    "params": {
+                      "tokenPath": "~.token",
+                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                    }
+                  },
+                  {
+                    "path": "~.recipient",
+                    "label": "Recipient",
+                    "switch": {
+                      "expression": {
+                        "path": "~.recipient"
+                      },
+                      "cases": {
+                        "0x02": {
+                          "label": "Uniswap router"
+                        },
+                        "$default": {
+                          "format": "addressName",
+                          "params": {
+                            "types": [
+                              "eoa",
+                              "contract"
+                            ],
+                            "sources": [
+                              "local",
+                              "ens"
+                            ],
+                            "senderAddress": [
+                              "0x0000000000000000000000000000000000000001"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "0x05": {
+              "(address token,address recipient,uint256 value)": {
+                "intent": "Send",
+                "fields": [
+                  {
+                    "path": "~.value",
+                    "label": "Send",
+                    "format": "tokenAmount",
+                    "params": {
+                      "tokenPath": "~.token",
+                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                      "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
+                      "message": "Entire router balance"
+                    }
+                  },
+                  {
+                    "path": "~.recipient",
+                    "label": "Recipient",
+                    "switch": {
+                      "expression": {
+                        "path": "~.recipient"
+                      },
+                      "cases": {
+                        "0x02": {
+                          "label": "Uniswap router"
+                        },
+                        "$default": {
+                          "format": "addressName",
+                          "params": {
+                            "types": [
+                              "eoa",
+                              "contract"
+                            ],
+                            "sources": [
+                              "local",
+                              "ens"
+                            ],
+                            "senderAddress": [
+                              "0x0000000000000000000000000000000000000001"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "0x06": {
+              "(address token,address recipient,uint256 bips)": {
+                "intent": "Fee",
+                "fields": [
+                  {
+                    "path": "~.bips",
+                    "label": "Fee",
+                    "format": "unit",
+                    "params": {
+                      "base": "%",
+                      "decimals": 2,
+                      "prefix": false
+                    }
+                  },
+                  {
+                    "value": 0,
+                    "label": "Fee Taken from",
+                    "format": "tokenAmount",
+                    "params": {
+                      "tokenPath": "~.token",
+                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                      "threshold": "0x00",
+                      "message": "Entire router balance"
+                    }
+                  },
+                  {
+                    "path": "~.recipient",
+                    "label": "Fee Recipient",
+                    "switch": {
+                      "expression": {
+                        "path": "~.recipient"
+                      },
+                      "cases": {
+                        "0x02": {
+                          "label": "Uniswap router"
+                        },
+                        "$default": {
+                          "format": "addressName",
+                          "params": {
+                            "types": [
+                              "eoa",
+                              "contract"
+                            ],
+                            "sources": [
+                              "local",
+                              "ens"
+                            ],
+                            "senderAddress": [
+                              "0x0000000000000000000000000000000000000001"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "0x08": {
+              "(address recipient,uint256 amountIn,uint256 amountOutMinimum,address[] path,bool payerIsUser)": {
+                "intent": "Swap",
+                "fields": [
+                  {
+                    "path": "~.amountIn",
+                    "label": "Send",
+                    "switch": {
+                      "expression": {
+                        "path": "~.amountIn"
+                      },
+                      "cases": {
+                        "0x00": {
+                          "format": "tokenAmount",
+                          "params": {
+                            "tokenPath": "~.path.[0]",
+                            "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                            "threshold": "0x00",
+                            "message": "All from earlier steps in"
+                          }
+                        },
+                        "$default": {
+                          "switch": {
+                            "expression": {
+                              "path": "~.payerIsUser"
+                            },
+                            "cases": {
+                              "0x00": {
+                                "format": "tokenAmount",
+                                "params": {
+                                  "tokenPath": "~.path.[0]",
+                                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                  "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
+                                  "message": "Entire router balance"
+                                }
+                              },
+                              "0x01": {
+                                "format": "tokenAmount",
+                                "params": {
+                                  "tokenPath": "~.path.[0]",
+                                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                                  "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
+                                  "message": "Unlimited"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "path": "~.amountOutMinimum",
+                    "label": "Minimum Output",
+                    "format": "tokenAmount",
+                    "params": {
+                      "tokenPath": "~.path.[-1]",
+                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                    }
+                  },
+                  {
+                    "path": "~.recipient",
+                    "label": "Recipient",
+                    "switch": {
+                      "expression": {
+                        "path": "~.recipient"
+                      },
+                      "cases": {
+                        "0x02": {
+                          "label": "Uniswap router"
+                        },
+                        "$default": {
+                          "format": "addressName",
+                          "params": {
+                            "types": [
+                              "eoa",
+                              "contract"
+                            ],
+                            "sources": [
+                              "local",
+                              "ens"
+                            ],
+                            "senderAddress": [
+                              "0x0000000000000000000000000000000000000001"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "path": "~.payerIsUser",
+                    "label": "Paid by you",
+                    "format": "raw",
+                    "visible": {
+                      "ifNotIn": [
+                        true
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            "0x09": {
+              "(address recipient,uint256 amountOut,uint256 amountInMaximum,address[] path,bool payerIsUser)": {
+                "intent": "Swap",
+                "fields": [
+                  {
+                    "path": "~.amountInMaximum",
+                    "label": "Maximum to Send",
+                    "format": "tokenAmount",
+                    "params": {
+                      "tokenPath": "~.path.[0]",
+                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                      "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
+                      "message": "Unlimited"
+                    }
+                  },
+                  {
+                    "path": "~.amountOut",
+                    "label": "Target Output",
+                    "format": "tokenAmount",
+                    "params": {
+                      "tokenPath": "~.path.[-1]",
+                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                    }
+                  },
+                  {
+                    "path": "~.recipient",
+                    "label": "Recipient",
+                    "switch": {
+                      "expression": {
+                        "path": "~.recipient"
+                      },
+                      "cases": {
+                        "0x02": {
+                          "label": "Uniswap router"
+                        },
+                        "$default": {
+                          "format": "addressName",
+                          "params": {
+                            "types": [
+                              "eoa",
+                              "contract"
+                            ],
+                            "sources": [
+                              "local",
+                              "ens"
+                            ],
+                            "senderAddress": [
+                              "0x0000000000000000000000000000000000000001"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "path": "~.payerIsUser",
+                    "label": "Paid by you",
+                    "format": "raw",
+                    "visible": {
+                      "ifNotIn": [
+                        true
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            "0x0a": {
+              "(((address token,uint160 amount,uint48 expiration,uint48 nonce) details,address spender,uint256 sigDeadline) permit,bytes signature)": {
+                "intent": "Approve",
+                "fields": [
+                  {
+                    "path": "~.permit.details.amount",
+                    "label": "Allow Spending",
+                    "format": "tokenAmount",
+                    "params": {
+                      "tokenPath": "~.permit.details.token",
+                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                      "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
+                      "message": "Unlimited"
+                    }
+                  },
+                  {
+                    "path": "~.permit.spender",
+                    "label": "Spender",
+                    "format": "addressName",
+                    "params": {
+                      "types": [
+                        "eoa",
+                        "contract"
+                      ],
+                      "sources": [
+                        "local",
+                        "ens"
+                      ]
+                    }
+                  },
+                  {
+                    "path": "~.permit.details.expiration",
+                    "label": "Approval Expires",
+                    "switch": {
+                      "expression": {
+                        "path": "~.permit.details.expiration"
+                      },
+                      "cases": {
+                        "0x00": {
+                          "label": "After this block"
+                        },
+                        "0xffffffffffff": {
+                          "label": "Never"
+                        },
+                        "$default": {
+                          "format": "date",
+                          "params": {
+                            "encoding": "timestamp"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "0x0b": {
+              "(address recipient,uint256 amount)": {
+                "intent": "Wrap",
+                "fields": [
+                  {
+                    "path": "~.amount",
+                    "label": "Wrap",
+                    "format": "tokenAmount",
+                    "params": {
+                      "token": "0x0000000000000000000000000000000000000000",
+                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                      "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
+                      "message": "Entire router balance"
+                    }
+                  },
+                  {
+                    "path": "~.recipient",
+                    "label": "Recipient",
+                    "switch": {
+                      "expression": {
+                        "path": "~.recipient"
+                      },
+                      "cases": {
+                        "0x02": {
+                          "label": "Uniswap router"
+                        },
+                        "$default": {
+                          "format": "addressName",
+                          "params": {
+                            "types": [
+                              "eoa",
+                              "contract"
+                            ],
+                            "sources": [
+                              "local",
+                              "ens"
+                            ],
+                            "senderAddress": [
+                              "0x0000000000000000000000000000000000000001"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "0x0c": {
+              "(address recipient,uint256 amountMinimum)": {
+                "intent": "Unwrap",
+                "fields": [
+                  {
+                    "path": "~.amountMinimum",
+                    "label": "Unwrap All, at Least",
+                    "format": "amount"
+                  },
+                  {
+                    "path": "~.recipient",
+                    "label": "Recipient",
+                    "switch": {
+                      "expression": {
+                        "path": "~.recipient"
+                      },
+                      "cases": {
+                        "0x02": {
+                          "label": "Uniswap router"
+                        },
+                        "$default": {
+                          "format": "addressName",
+                          "params": {
+                            "types": [
+                              "eoa",
+                              "contract"
+                            ],
+                            "sources": [
+                              "local",
+                              "ens"
+                            ],
+                            "senderAddress": [
+                              "0x0000000000000000000000000000000000000001"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "0x0e": {
+              "(address owner,address token,uint256 minBalance)": {
+                "intent": "Check",
+                "fields": [
+                  {
+                    "path": "~.minBalance",
+                    "label": "Require Balance of",
+                    "format": "tokenAmount",
+                    "params": {
+                      "tokenPath": "~.token",
+                      "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                    }
+                  },
+                  {
+                    "path": "~.owner",
+                    "label": "Owner",
+                    "format": "addressName",
+                    "params": {
+                      "types": [
+                        "eoa",
+                        "contract"
+                      ],
+                      "sources": [
+                        "local",
+                        "ens"
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            "0x03": {
+              "(((address token,uint160 amount,uint48 expiration,uint48 nonce)[] details,address spender,uint256 sigDeadline) permit,bytes signature)": {
+                "intent": "Approve",
+                "fields": [
+                  {
+                    "path": "~.permit.details.[]",
+                    "fields": [
+                      {
+                        "path": "amount",
+                        "label": "Allow Spending",
+                        "format": "tokenAmount",
+                        "params": {
+                          "tokenPath": "token",
+                          "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
+                          "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
+                          "message": "Unlimited"
+                        }
+                      },
+                      {
+                        "path": "expiration",
+                        "label": "Approval Expires",
+                        "switch": {
+                          "expression": {
+                            "path": "expiration"
+                          },
+                          "cases": {
+                            "0x00": {
+                              "label": "After this block"
+                            },
+                            "0xffffffffffff": {
+                              "label": "Never"
+                            },
+                            "$default": {
+                              "format": "date",
+                              "params": {
+                                "encoding": "timestamp"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "path": "~.permit.spender",
+                    "label": "Spender",
+                    "format": "addressName",
+                    "params": {
+                      "types": [
+                        "eoa",
+                        "contract"
+                      ],
+                      "sources": [
+                        "local",
+                        "ens"
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            "0x0d": {
+              "((address from,address to,uint160 amount,address token)[] transfers)": {
+                "intent": "Send",
+                "fields": [
+                  {
+                    "path": "~.transfers.[]",
+                    "fields": [
+                      {
+                        "path": "amount",
+                        "label": "Send",
+                        "format": "tokenAmount",
+                        "params": {
+                          "tokenPath": "token",
+                          "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
+                        }
+                      },
+                      {
+                        "path": "to",
+                        "label": "Recipient",
+                        "format": "addressName",
+                        "params": {
+                          "types": [
+                            "eoa",
+                            "contract"
+                          ],
+                          "sources": [
+                            "local",
+                            "ens"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "0x21": {
+              "(bytes commands,bytes[] inputs)": {
+                "intent": "Sub-plan",
+                "fields": [
+                  {
+                    "interaction": {
+                      "calleePath": "@.to",
+                      "spenderPath": "@.from",
+                      "signature": "execute(bytes,bytes[])",
+                      "args": [
+                        {
+                          "path": "~.commands"
+                        },
+                        {
+                          "path": "~.inputs"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            "$default": "reject"
+          }
+        }
+      }
+    },
     "formats": {
       "execute(bytes commands,bytes[] inputs,uint256 deadline)": {
         "$id": "execute with deadline",
@@ -45,948 +1046,11 @@
             "fields": [
               {
                 "path": "#.commands.[]",
-                "label": "Allowed to Fail",
-                "format": "enum",
-                "params": {
-                  "$ref": "$.metadata.enums.allowedToFail",
-                  "mask": "0x80"
-                },
-                "visible": {
-                  "ifNotIn": [
-                    0,
-                    1,
-                    2,
-                    3,
-                    4,
-                    5,
-                    6,
-                    8,
-                    9,
-                    10,
-                    11,
-                    12,
-                    13,
-                    14,
-                    33
-                  ]
-                }
+                "$ref": "$.display.definitions.allowedToFail"
               },
               {
                 "path": "#.inputs.[]",
-                "label": "Step",
-                "switch": {
-                  "expression": {
-                    "path": "#.commands.[]",
-                    "mask": "0x3f"
-                  },
-                  "cases": {
-                    "0x00": {
-                      "(address recipient,uint256 amountIn,uint256 amountOutMinimum,bytes path,bool payerIsUser)": {
-                        "intent": "Swap",
-                        "fields": [
-                          {
-                            "path": "~.path",
-                            "format": "customEncoding",
-                            "params": {
-                              "type": "object",
-                              "entries": [
-                                {
-                                  "name": "first",
-                                  "visible": "never",
-                                  "schema": {
-                                    "type": "packed_address",
-                                    "length": 20
-                                  }
-                                },
-                                {
-                                  "name": "hops",
-                                  "schema": {
-                                    "type": "sequence",
-                                    "element": {
-                                      "type": "object",
-                                      "entries": [
-                                        {
-                                          "name": "fee",
-                                          "visible": "never",
-                                          "schema": {
-                                            "type": "packed_uint",
-                                            "length": 3
-                                          }
-                                        },
-                                        {
-                                          "name": "token",
-                                          "visible": "never",
-                                          "schema": {
-                                            "type": "packed_address",
-                                            "length": 20
-                                          }
-                                        }
-                                      ]
-                                    }
-                                  }
-                                }
-                              ]
-                            }
-                          },
-                          {
-                            "path": "~.amountIn",
-                            "label": "Send",
-                            "switch": {
-                              "expression": {
-                                "path": "~.payerIsUser"
-                              },
-                              "cases": {
-                                "0x00": {
-                                  "format": "tokenAmount",
-                                  "params": {
-                                    "tokenPath": "~.path.first",
-                                    "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                    "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                                    "message": "Entire router balance"
-                                  }
-                                },
-                                "0x01": {
-                                  "format": "tokenAmount",
-                                  "params": {
-                                    "tokenPath": "~.path.first",
-                                    "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                    "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                                    "message": "Unlimited"
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "path": "~.amountOutMinimum",
-                            "label": "Minimum Output",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.path.hops.[-1].token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "path": "~.payerIsUser",
-                            "label": "Paid by you",
-                            "format": "raw",
-                            "visible": {
-                              "ifNotIn": [
-                                true
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x01": {
-                      "(address recipient,uint256 amountOut,uint256 amountInMaximum,bytes path,bool payerIsUser)": {
-                        "intent": "Swap",
-                        "fields": [
-                          {
-                            "path": "~.path",
-                            "format": "customEncoding",
-                            "params": {
-                              "type": "object",
-                              "entries": [
-                                {
-                                  "name": "first",
-                                  "visible": "never",
-                                  "schema": {
-                                    "type": "packed_address",
-                                    "length": 20
-                                  }
-                                },
-                                {
-                                  "name": "hops",
-                                  "schema": {
-                                    "type": "sequence",
-                                    "element": {
-                                      "type": "object",
-                                      "entries": [
-                                        {
-                                          "name": "fee",
-                                          "visible": "never",
-                                          "schema": {
-                                            "type": "packed_uint",
-                                            "length": 3
-                                          }
-                                        },
-                                        {
-                                          "name": "token",
-                                          "visible": "never",
-                                          "schema": {
-                                            "type": "packed_address",
-                                            "length": 20
-                                          }
-                                        }
-                                      ]
-                                    }
-                                  }
-                                }
-                              ]
-                            }
-                          },
-                          {
-                            "path": "~.amountInMaximum",
-                            "label": "Maximum to Send",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.path.hops.[-1].token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                              "message": "Unlimited"
-                            }
-                          },
-                          {
-                            "path": "~.amountOut",
-                            "label": "Exact Output",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.path.first",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "path": "~.payerIsUser",
-                            "label": "Paid by you",
-                            "format": "raw",
-                            "visible": {
-                              "ifNotIn": [
-                                true
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x02": {
-                      "(address token,address recipient,uint160 amount)": {
-                        "intent": "Send",
-                        "fields": [
-                          {
-                            "path": "~.amount",
-                            "label": "Send",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x04": {
-                      "(address token,address recipient,uint160 amountMinimum)": {
-                        "intent": "Collect",
-                        "fields": [
-                          {
-                            "path": "~.amountMinimum",
-                            "label": "Collect All, at Least",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x05": {
-                      "(address token,address recipient,uint256 value)": {
-                        "intent": "Send",
-                        "fields": [
-                          {
-                            "path": "~.value",
-                            "label": "Send",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                              "message": "Entire router balance"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x06": {
-                      "(address token,address recipient,uint256 bips)": {
-                        "intent": "Fee",
-                        "fields": [
-                          {
-                            "path": "~.bips",
-                            "label": "Fee",
-                            "format": "unit",
-                            "params": {
-                              "base": "%",
-                              "decimals": 2,
-                              "prefix": false
-                            }
-                          },
-                          {
-                            "value": 0,
-                            "label": "Fee Taken from",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0x00",
-                              "message": "Entire router balance"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Fee Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x08": {
-                      "(address recipient,uint256 amountIn,uint256 amountOutMinimum,address[] path,bool payerIsUser)": {
-                        "intent": "Swap",
-                        "fields": [
-                          {
-                            "path": "~.amountIn",
-                            "label": "Send",
-                            "switch": {
-                              "expression": {
-                                "path": "~.amountIn"
-                              },
-                              "cases": {
-                                "0x00": {
-                                  "format": "tokenAmount",
-                                  "params": {
-                                    "tokenPath": "~.path.[0]",
-                                    "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                    "threshold": "0x00",
-                                    "message": "All from earlier steps in"
-                                  }
-                                },
-                                "$default": {
-                                  "switch": {
-                                    "expression": {
-                                      "path": "~.payerIsUser"
-                                    },
-                                    "cases": {
-                                      "0x00": {
-                                        "format": "tokenAmount",
-                                        "params": {
-                                          "tokenPath": "~.path.[0]",
-                                          "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                          "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                                          "message": "Entire router balance"
-                                        }
-                                      },
-                                      "0x01": {
-                                        "format": "tokenAmount",
-                                        "params": {
-                                          "tokenPath": "~.path.[0]",
-                                          "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                          "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                                          "message": "Unlimited"
-                                        }
-                                      }
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "path": "~.amountOutMinimum",
-                            "label": "Minimum Output",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.path.[-1]",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "path": "~.payerIsUser",
-                            "label": "Paid by you",
-                            "format": "raw",
-                            "visible": {
-                              "ifNotIn": [
-                                true
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x09": {
-                      "(address recipient,uint256 amountOut,uint256 amountInMaximum,address[] path,bool payerIsUser)": {
-                        "intent": "Swap",
-                        "fields": [
-                          {
-                            "path": "~.amountInMaximum",
-                            "label": "Maximum to Send",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.path.[0]",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                              "message": "Unlimited"
-                            }
-                          },
-                          {
-                            "path": "~.amountOut",
-                            "label": "Target Output",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.path.[-1]",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "path": "~.payerIsUser",
-                            "label": "Paid by you",
-                            "format": "raw",
-                            "visible": {
-                              "ifNotIn": [
-                                true
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x0a": {
-                      "(((address token,uint160 amount,uint48 expiration,uint48 nonce) details,address spender,uint256 sigDeadline) permit,bytes signature)": {
-                        "intent": "Approve",
-                        "fields": [
-                          {
-                            "path": "~.permit.details.amount",
-                            "label": "Allow Spending",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.permit.details.token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
-                              "message": "Unlimited"
-                            }
-                          },
-                          {
-                            "path": "~.permit.spender",
-                            "label": "Spender",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ]
-                            }
-                          },
-                          {
-                            "path": "~.permit.details.expiration",
-                            "label": "Approval Expires",
-                            "switch": {
-                              "expression": {
-                                "path": "~.permit.details.expiration"
-                              },
-                              "cases": {
-                                "0x00": {
-                                  "label": "After this block"
-                                },
-                                "0xffffffffffff": {
-                                  "label": "Never"
-                                },
-                                "$default": {
-                                  "format": "date",
-                                  "params": {
-                                    "encoding": "timestamp"
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x0b": {
-                      "(address recipient,uint256 amount)": {
-                        "intent": "Wrap",
-                        "fields": [
-                          {
-                            "path": "~.amount",
-                            "label": "Wrap",
-                            "format": "tokenAmount",
-                            "params": {
-                              "token": "0x0000000000000000000000000000000000000000",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                              "message": "Entire router balance"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x0c": {
-                      "(address recipient,uint256 amountMinimum)": {
-                        "intent": "Unwrap",
-                        "fields": [
-                          {
-                            "path": "~.amountMinimum",
-                            "label": "Unwrap All, at Least",
-                            "format": "amount"
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x0e": {
-                      "(address owner,address token,uint256 minBalance)": {
-                        "intent": "Check",
-                        "fields": [
-                          {
-                            "path": "~.minBalance",
-                            "label": "Require Balance of",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.owner",
-                            "label": "Owner",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x03": {
-                      "(((address token,uint160 amount,uint48 expiration,uint48 nonce)[] details,address spender,uint256 sigDeadline) permit,bytes signature)": {
-                        "intent": "Approve",
-                        "fields": [
-                          {
-                            "path": "~.permit.details.[]",
-                            "fields": [
-                              {
-                                "path": "amount",
-                                "label": "Allow Spending",
-                                "format": "tokenAmount",
-                                "params": {
-                                  "tokenPath": "token",
-                                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                  "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
-                                  "message": "Unlimited"
-                                }
-                              },
-                              {
-                                "path": "expiration",
-                                "label": "Approval Expires",
-                                "switch": {
-                                  "expression": {
-                                    "path": "expiration"
-                                  },
-                                  "cases": {
-                                    "0x00": {
-                                      "label": "After this block"
-                                    },
-                                    "0xffffffffffff": {
-                                      "label": "Never"
-                                    },
-                                    "$default": {
-                                      "format": "date",
-                                      "params": {
-                                        "encoding": "timestamp"
-                                      }
-                                    }
-                                  }
-                                }
-                              }
-                            ]
-                          },
-                          {
-                            "path": "~.permit.spender",
-                            "label": "Spender",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x0d": {
-                      "((address from,address to,uint160 amount,address token)[] transfers)": {
-                        "intent": "Send",
-                        "fields": [
-                          {
-                            "path": "~.transfers.[]",
-                            "fields": [
-                              {
-                                "path": "amount",
-                                "label": "Send",
-                                "format": "tokenAmount",
-                                "params": {
-                                  "tokenPath": "token",
-                                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                                }
-                              },
-                              {
-                                "path": "to",
-                                "label": "Recipient",
-                                "format": "addressName",
-                                "params": {
-                                  "types": [
-                                    "eoa",
-                                    "contract"
-                                  ],
-                                  "sources": [
-                                    "local",
-                                    "ens"
-                                  ]
-                                }
-                              }
-                            ]
-                          }
-                        ]
-                      }
-                    },
-                    "0x21": {
-                      "(bytes commands,bytes[] inputs)": {
-                        "intent": "Sub-plan",
-                        "fields": [
-                          {
-                            "interaction": {
-                              "calleePath": "@.to",
-                              "spenderPath": "@.from",
-                              "signature": "execute(bytes,bytes[])",
-                              "args": [
-                                {
-                                  "path": "~.commands"
-                                },
-                                {
-                                  "path": "~.inputs"
-                                }
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "$default": "reject"
-                  }
-                }
+                "$ref": "$.display.definitions.step"
               }
             ]
           },
@@ -1019,948 +1083,11 @@
             "fields": [
               {
                 "path": "#.commands.[]",
-                "label": "Allowed to Fail",
-                "format": "enum",
-                "params": {
-                  "$ref": "$.metadata.enums.allowedToFail",
-                  "mask": "0x80"
-                },
-                "visible": {
-                  "ifNotIn": [
-                    0,
-                    1,
-                    2,
-                    3,
-                    4,
-                    5,
-                    6,
-                    8,
-                    9,
-                    10,
-                    11,
-                    12,
-                    13,
-                    14,
-                    33
-                  ]
-                }
+                "$ref": "$.display.definitions.allowedToFail"
               },
               {
                 "path": "#.inputs.[]",
-                "label": "Step",
-                "switch": {
-                  "expression": {
-                    "path": "#.commands.[]",
-                    "mask": "0x3f"
-                  },
-                  "cases": {
-                    "0x00": {
-                      "(address recipient,uint256 amountIn,uint256 amountOutMinimum,bytes path,bool payerIsUser)": {
-                        "intent": "Swap",
-                        "fields": [
-                          {
-                            "path": "~.path",
-                            "format": "customEncoding",
-                            "params": {
-                              "type": "object",
-                              "entries": [
-                                {
-                                  "name": "first",
-                                  "visible": "never",
-                                  "schema": {
-                                    "type": "packed_address",
-                                    "length": 20
-                                  }
-                                },
-                                {
-                                  "name": "hops",
-                                  "schema": {
-                                    "type": "sequence",
-                                    "element": {
-                                      "type": "object",
-                                      "entries": [
-                                        {
-                                          "name": "fee",
-                                          "visible": "never",
-                                          "schema": {
-                                            "type": "packed_uint",
-                                            "length": 3
-                                          }
-                                        },
-                                        {
-                                          "name": "token",
-                                          "visible": "never",
-                                          "schema": {
-                                            "type": "packed_address",
-                                            "length": 20
-                                          }
-                                        }
-                                      ]
-                                    }
-                                  }
-                                }
-                              ]
-                            }
-                          },
-                          {
-                            "path": "~.amountIn",
-                            "label": "Send",
-                            "switch": {
-                              "expression": {
-                                "path": "~.payerIsUser"
-                              },
-                              "cases": {
-                                "0x00": {
-                                  "format": "tokenAmount",
-                                  "params": {
-                                    "tokenPath": "~.path.first",
-                                    "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                    "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                                    "message": "Entire router balance"
-                                  }
-                                },
-                                "0x01": {
-                                  "format": "tokenAmount",
-                                  "params": {
-                                    "tokenPath": "~.path.first",
-                                    "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                    "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                                    "message": "Unlimited"
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "path": "~.amountOutMinimum",
-                            "label": "Minimum Output",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.path.hops.[-1].token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "path": "~.payerIsUser",
-                            "label": "Paid by you",
-                            "format": "raw",
-                            "visible": {
-                              "ifNotIn": [
-                                true
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x01": {
-                      "(address recipient,uint256 amountOut,uint256 amountInMaximum,bytes path,bool payerIsUser)": {
-                        "intent": "Swap",
-                        "fields": [
-                          {
-                            "path": "~.path",
-                            "format": "customEncoding",
-                            "params": {
-                              "type": "object",
-                              "entries": [
-                                {
-                                  "name": "first",
-                                  "visible": "never",
-                                  "schema": {
-                                    "type": "packed_address",
-                                    "length": 20
-                                  }
-                                },
-                                {
-                                  "name": "hops",
-                                  "schema": {
-                                    "type": "sequence",
-                                    "element": {
-                                      "type": "object",
-                                      "entries": [
-                                        {
-                                          "name": "fee",
-                                          "visible": "never",
-                                          "schema": {
-                                            "type": "packed_uint",
-                                            "length": 3
-                                          }
-                                        },
-                                        {
-                                          "name": "token",
-                                          "visible": "never",
-                                          "schema": {
-                                            "type": "packed_address",
-                                            "length": 20
-                                          }
-                                        }
-                                      ]
-                                    }
-                                  }
-                                }
-                              ]
-                            }
-                          },
-                          {
-                            "path": "~.amountInMaximum",
-                            "label": "Maximum to Send",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.path.hops.[-1].token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                              "message": "Unlimited"
-                            }
-                          },
-                          {
-                            "path": "~.amountOut",
-                            "label": "Exact Output",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.path.first",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "path": "~.payerIsUser",
-                            "label": "Paid by you",
-                            "format": "raw",
-                            "visible": {
-                              "ifNotIn": [
-                                true
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x02": {
-                      "(address token,address recipient,uint160 amount)": {
-                        "intent": "Send",
-                        "fields": [
-                          {
-                            "path": "~.amount",
-                            "label": "Send",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x04": {
-                      "(address token,address recipient,uint160 amountMinimum)": {
-                        "intent": "Collect",
-                        "fields": [
-                          {
-                            "path": "~.amountMinimum",
-                            "label": "Collect All, at Least",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x05": {
-                      "(address token,address recipient,uint256 value)": {
-                        "intent": "Send",
-                        "fields": [
-                          {
-                            "path": "~.value",
-                            "label": "Send",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                              "message": "Entire router balance"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x06": {
-                      "(address token,address recipient,uint256 bips)": {
-                        "intent": "Fee",
-                        "fields": [
-                          {
-                            "path": "~.bips",
-                            "label": "Fee",
-                            "format": "unit",
-                            "params": {
-                              "base": "%",
-                              "decimals": 2,
-                              "prefix": false
-                            }
-                          },
-                          {
-                            "value": 0,
-                            "label": "Fee Taken from",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0x00",
-                              "message": "Entire router balance"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Fee Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x08": {
-                      "(address recipient,uint256 amountIn,uint256 amountOutMinimum,address[] path,bool payerIsUser)": {
-                        "intent": "Swap",
-                        "fields": [
-                          {
-                            "path": "~.amountIn",
-                            "label": "Send",
-                            "switch": {
-                              "expression": {
-                                "path": "~.amountIn"
-                              },
-                              "cases": {
-                                "0x00": {
-                                  "format": "tokenAmount",
-                                  "params": {
-                                    "tokenPath": "~.path.[0]",
-                                    "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                    "threshold": "0x00",
-                                    "message": "All from earlier steps in"
-                                  }
-                                },
-                                "$default": {
-                                  "switch": {
-                                    "expression": {
-                                      "path": "~.payerIsUser"
-                                    },
-                                    "cases": {
-                                      "0x00": {
-                                        "format": "tokenAmount",
-                                        "params": {
-                                          "tokenPath": "~.path.[0]",
-                                          "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                          "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                                          "message": "Entire router balance"
-                                        }
-                                      },
-                                      "0x01": {
-                                        "format": "tokenAmount",
-                                        "params": {
-                                          "tokenPath": "~.path.[0]",
-                                          "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                          "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                                          "message": "Unlimited"
-                                        }
-                                      }
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "path": "~.amountOutMinimum",
-                            "label": "Minimum Output",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.path.[-1]",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "path": "~.payerIsUser",
-                            "label": "Paid by you",
-                            "format": "raw",
-                            "visible": {
-                              "ifNotIn": [
-                                true
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x09": {
-                      "(address recipient,uint256 amountOut,uint256 amountInMaximum,address[] path,bool payerIsUser)": {
-                        "intent": "Swap",
-                        "fields": [
-                          {
-                            "path": "~.amountInMaximum",
-                            "label": "Maximum to Send",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.path.[0]",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                              "message": "Unlimited"
-                            }
-                          },
-                          {
-                            "path": "~.amountOut",
-                            "label": "Target Output",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.path.[-1]",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "path": "~.payerIsUser",
-                            "label": "Paid by you",
-                            "format": "raw",
-                            "visible": {
-                              "ifNotIn": [
-                                true
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x0a": {
-                      "(((address token,uint160 amount,uint48 expiration,uint48 nonce) details,address spender,uint256 sigDeadline) permit,bytes signature)": {
-                        "intent": "Approve",
-                        "fields": [
-                          {
-                            "path": "~.permit.details.amount",
-                            "label": "Allow Spending",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.permit.details.token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
-                              "message": "Unlimited"
-                            }
-                          },
-                          {
-                            "path": "~.permit.spender",
-                            "label": "Spender",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ]
-                            }
-                          },
-                          {
-                            "path": "~.permit.details.expiration",
-                            "label": "Approval Expires",
-                            "switch": {
-                              "expression": {
-                                "path": "~.permit.details.expiration"
-                              },
-                              "cases": {
-                                "0x00": {
-                                  "label": "After this block"
-                                },
-                                "0xffffffffffff": {
-                                  "label": "Never"
-                                },
-                                "$default": {
-                                  "format": "date",
-                                  "params": {
-                                    "encoding": "timestamp"
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x0b": {
-                      "(address recipient,uint256 amount)": {
-                        "intent": "Wrap",
-                        "fields": [
-                          {
-                            "path": "~.amount",
-                            "label": "Wrap",
-                            "format": "tokenAmount",
-                            "params": {
-                              "token": "0x0000000000000000000000000000000000000000",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                              "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000",
-                              "message": "Entire router balance"
-                            }
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x0c": {
-                      "(address recipient,uint256 amountMinimum)": {
-                        "intent": "Unwrap",
-                        "fields": [
-                          {
-                            "path": "~.amountMinimum",
-                            "label": "Unwrap All, at Least",
-                            "format": "amount"
-                          },
-                          {
-                            "path": "~.recipient",
-                            "label": "Recipient",
-                            "switch": {
-                              "expression": {
-                                "path": "~.recipient"
-                              },
-                              "cases": {
-                                "0x02": {
-                                  "label": "Uniswap router"
-                                },
-                                "$default": {
-                                  "format": "addressName",
-                                  "params": {
-                                    "types": [
-                                      "eoa",
-                                      "contract"
-                                    ],
-                                    "sources": [
-                                      "local",
-                                      "ens"
-                                    ],
-                                    "senderAddress": [
-                                      "0x0000000000000000000000000000000000000001"
-                                    ]
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x0e": {
-                      "(address owner,address token,uint256 minBalance)": {
-                        "intent": "Check",
-                        "fields": [
-                          {
-                            "path": "~.minBalance",
-                            "label": "Require Balance of",
-                            "format": "tokenAmount",
-                            "params": {
-                              "tokenPath": "~.token",
-                              "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                            }
-                          },
-                          {
-                            "path": "~.owner",
-                            "label": "Owner",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x03": {
-                      "(((address token,uint160 amount,uint48 expiration,uint48 nonce)[] details,address spender,uint256 sigDeadline) permit,bytes signature)": {
-                        "intent": "Approve",
-                        "fields": [
-                          {
-                            "path": "~.permit.details.[]",
-                            "fields": [
-                              {
-                                "path": "amount",
-                                "label": "Allow Spending",
-                                "format": "tokenAmount",
-                                "params": {
-                                  "tokenPath": "token",
-                                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000",
-                                  "threshold": "0xffffffffffffffffffffffffffffffffffffffff",
-                                  "message": "Unlimited"
-                                }
-                              },
-                              {
-                                "path": "expiration",
-                                "label": "Approval Expires",
-                                "switch": {
-                                  "expression": {
-                                    "path": "expiration"
-                                  },
-                                  "cases": {
-                                    "0x00": {
-                                      "label": "After this block"
-                                    },
-                                    "0xffffffffffff": {
-                                      "label": "Never"
-                                    },
-                                    "$default": {
-                                      "format": "date",
-                                      "params": {
-                                        "encoding": "timestamp"
-                                      }
-                                    }
-                                  }
-                                }
-                              }
-                            ]
-                          },
-                          {
-                            "path": "~.permit.spender",
-                            "label": "Spender",
-                            "format": "addressName",
-                            "params": {
-                              "types": [
-                                "eoa",
-                                "contract"
-                              ],
-                              "sources": [
-                                "local",
-                                "ens"
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "0x0d": {
-                      "((address from,address to,uint160 amount,address token)[] transfers)": {
-                        "intent": "Send",
-                        "fields": [
-                          {
-                            "path": "~.transfers.[]",
-                            "fields": [
-                              {
-                                "path": "amount",
-                                "label": "Send",
-                                "format": "tokenAmount",
-                                "params": {
-                                  "tokenPath": "token",
-                                  "nativeCurrencyAddress": "0x0000000000000000000000000000000000000000"
-                                }
-                              },
-                              {
-                                "path": "to",
-                                "label": "Recipient",
-                                "format": "addressName",
-                                "params": {
-                                  "types": [
-                                    "eoa",
-                                    "contract"
-                                  ],
-                                  "sources": [
-                                    "local",
-                                    "ens"
-                                  ]
-                                }
-                              }
-                            ]
-                          }
-                        ]
-                      }
-                    },
-                    "0x21": {
-                      "(bytes commands,bytes[] inputs)": {
-                        "intent": "Sub-plan",
-                        "fields": [
-                          {
-                            "interaction": {
-                              "calleePath": "@.to",
-                              "spenderPath": "@.from",
-                              "signature": "execute(bytes,bytes[])",
-                              "args": [
-                                {
-                                  "path": "~.commands"
-                                },
-                                {
-                                  "path": "~.inputs"
-                                }
-                              ]
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    "$default": "reject"
-                  }
-                }
+                "$ref": "$.display.definitions.step"
               }
             ]
           }

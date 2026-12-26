@@ -43,7 +43,9 @@ The same calls, measured for any wallet that shows them in full:
 | Other chains: calldata, bytes | 1,092 | 1,412 | 2,254 | 5,018 |
 | Other chains: label and value pairs these descriptors show | 5 | 13 | 18 | 30 |
 
-The display never goes deeper than two levels: a command, and the v4 actions inside it. No sampled call holds a sub-plan. Five Mainnet calls (0.3%) have more than 8 commands, the plugin's limit (`MAX_COMMANDS_HANDLED`).
+On these calls the display never goes deeper than two levels: a command, and the v4 actions inside it. None of them holds a sub-plan. Five Mainnet calls (0.3%) have more than 8 commands, the plugin's limit (`MAX_COMMANDS_HANDLED`).
+
+The 2,175 router calls sampled in December on eleven more chains were not run through the plugin. They ask for more: up to 15,492 bytes and 114 label and value pairs, and three levels for the 620 that hold sub-plans, up to 11 of them in one call.
 
 ## How
 

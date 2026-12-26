@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { AbiCoder } from 'ethers';
 import { render, Refused } from '../reader.mjs';
-import { build, buildPositions, POSITION_MANAGERS } from '../gen.mjs';
+import { find } from '../lookup.mjs';
 
 const abi = AbiCoder.defaultAbiCoder();
 const NAMES = { 0x00: 'V3_SWAP_EXACT_IN', 0x01: 'V3_SWAP_EXACT_OUT', 0x02: 'PERMIT2_TRANSFER_FROM', 0x03: 'PERMIT2_PERMIT_BATCH', 0x04: 'SWEEP', 0x05: 'TRANSFER', 0x06: 'PAY_PORTION', 0x08: 'V2_SWAP_EXACT_IN', 0x09: 'V2_SWAP_EXACT_OUT', 0x0a: 'PERMIT2_PERMIT', 0x0b: 'WRAP_ETH', 0x0c: 'UNWRAP_WETH', 0x0d: 'PERMIT2_TRANSFER_FROM_BATCH', 0x0e: 'BALANCE_CHECK_ERC20', 0x10: 'V4_SWAP', 0x11: 'V3_POSITION_MANAGER_PERMIT', 0x12: 'V3_POSITION_MANAGER_CALL', 0x13: 'V4_INITIALIZE_POOL', 0x14: 'V4_POSITION_MANAGER_CALL', 0x21: 'EXECUTE_SUB_PLAN', 0x40: 'ACROSS_V4_DEPOSIT_V3' };
@@ -86,7 +86,7 @@ function survey(label, txs, results, descriptorFor, env) {
     fig.bytes.push(d.bytes); fig.cmds.push(d.cmds.length); fig.actions.push(d.actions); fig.maxActions.push(d.maxActions);
     if (d.cmds.length > 8) overEight++;
     try {
-      const out = render(descriptorFor(t), { from: t.from, to: t.to, value: t.value, input: t.input }, env);
+      const out = render(descriptorFor(t), { chainId: t.chainId, from: t.from, to: t.to, value: t.value, input: t.input }, env);
       rendered++; fig.fields.push(leaves(out.fields)); fig.depth.push(depth(out.fields));
     } catch (e) { if (!(e instanceof Refused)) throw e; }
   }
@@ -115,23 +115,17 @@ const mainnetDesc = { '2.0': load('2.0'), '2.1': load('2.1') };
 const mainnet = JSON.parse(fs.readFileSync('survey/sample.json')).txs.map((t) => ({ ...t, key: t.hash, to: TO[t.v] }));
 const shown = survey('Mainnet, 24 hours', mainnet, readResults(mainnetOut), (t) => mainnetDesc[DESC[t.v]], { native: { symbol: 'ETH', decimals: 18 }, token: () => null });
 
-// six other chains, same 24 hours (descriptors per chain, as in run-chains.mjs)
+// six other chains, same 24 hours
 const IDS = { arbitrum: 42161, base: 8453, bsc: 56, optimism: 10, polygon: 137, unichain: 130 };
-const v3Positions = JSON.parse(fs.readFileSync('vendor/registry/calldata-UniswapV3NonfungiblePositionManager.json'));
-const chainTxs = []; const perChain = {};
+const chainTxs = [];
 for (const f of fs.readdirSync('survey/chains').sort()) {
   const s = JSON.parse(zlib.gunzipSync(fs.readFileSync('survey/chains/' + f)));
-  const chainId = IDS[s.chain];
-  perChain[s.chain] = {
-    desc: { V1: build('1.0', chainId), V1_2_V2Support: build('1.2', chainId), V1_2_NoV2Support: build('1.2', chainId), V2: build('2.0', chainId), V2_1_1: build('2.1', chainId), V2_1_2: build('2.1', chainId), V2_2_0: build('2.1', chainId) },
-    called: { [POSITION_MANAGERS[chainId].v3.toLowerCase()]: v3Positions, [POSITION_MANAGERS[chainId].v4.toLowerCase()]: buildPositions(chainId) },
-  };
-  for (const t of s.txs) chainTxs.push({ ...t, key: `${s.chain}:${t.hash}`, chain: s.chain });
+  for (const t of s.txs) chainTxs.push({ ...t, key: `${s.chain}:${t.hash}`, chainId: IDS[s.chain] });
 }
 // the reader asks the environment for the descriptor of a contract a call carries: per chain
 let current;
-const chainEnv = { native: { symbol: 'native', decimals: 18 }, token: () => null, descriptor: (a) => perChain[current.chain].called[a] };
-survey('Six other chains, same 24 hours', chainTxs, readResults(chainsOut), (t) => { current = t; return perChain[t.chain].desc[t.v]; }, chainEnv);
+const chainEnv = { native: { symbol: 'native', decimals: 18 }, token: () => null, descriptor: (a) => find(current.chainId, a) };
+survey('Six other chains, same 24 hours', chainTxs, readResults(chainsOut), (t) => { current = t; return find(t.chainId, t.to); }, chainEnv);
 
 // what the plugin showed, for the calls it accepted
 const titles = {};

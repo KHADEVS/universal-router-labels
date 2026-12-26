@@ -1,6 +1,7 @@
 // A small reader for the part of ERC-7730 2.2.0 (ethereum/ERCs#1925, a draft) that these descriptors use. It
 // refuses (throws) instead of guessing.
 import { FunctionFragment, ParamType, getAddress, id } from 'ethers';
+import { expand } from './expand.mjs';
 
 export class Refused extends Error {}
 const refuse = (why) => { throw new Refused(why); };
@@ -95,7 +96,7 @@ function resolve(path, scope) {
   if (path.startsWith('#.')) [root, rest] = [scope.args, path.slice(2)];
   else if (path.startsWith('~.')) [root, rest] = [scope.local, path.slice(2)];
   else if (path.startsWith('@.')) [root, rest] = [scope.tx, path.slice(2)];
-  else if (path.startsWith('$.')) [root, rest] = [scope.descriptor, path.slice(2)]; // a constant of the descriptor
+  else if (path.startsWith('$.')) [root, rest] = [scope.descriptor, path.slice(2)];
   else [root, rest] = [scope.here ?? scope.local ?? scope.args, path];
   let vals = [root];
   for (const part of rest.split('.')) {
@@ -267,9 +268,7 @@ const describesCall = (spec) => { if (spec.callTypes && !spec.callTypes.includes
 // ERC-7730's `calldata`: bytes that are a whole call to another contract. It is shown with the descriptor of that
 // contract, which the wallet has to hold; without one the call is refused, not shown as a hash.
 function embedded(params, payload, scope, env) {
-  let callee = params.callee ?? read(params.calleePath, scope);
-  if (typeof callee === 'string' && callee.startsWith('$.')) callee = resolve(callee, scope);
-  callee = String(callee).toLowerCase();
+  const callee = String(params.callee ?? read(params.calleePath, scope)).toLowerCase();
   const itself = params.operation === 'DELEGATECALL' && callee === scope.tx.to.toLowerCase();
   if (!itself) onlyCall(params);
   const descriptor = itself ? scope.descriptor : env.descriptor?.(callee);
@@ -278,7 +277,7 @@ function embedded(params, payload, scope, env) {
   // In a call, the contract that makes it is the sender. With command 0x14 the router also sends all the ETH it holds.
   // That is in no argument, so the descriptor cannot say it (`amountPath`), and the call is shown without a value
   // (README, point 8). In a delegatecall the sender, the contract and the value stay those of the outer call.
-  const inner = itself ? { ...scope.tx, input: payload } : { from: scope.tx.to, to: callee, value: 0n, input: payload };
+  const inner = itself ? { ...scope.tx, input: payload } : { chainId: scope.tx.chainId, from: scope.tx.to, to: callee, value: 0n, input: payload };
   const r = render(descriptor, inner, env, { names: scope.names, depth: (scope.depth ?? 0) + 1 });
   return { label: r.intent, steps: r.fields };
 }
@@ -309,15 +308,25 @@ function interaction(f, scope, env, out) {
   show(found[1].fields, inner, env, out);
 }
 
-// `outer` is set when the call is one that another call carries: "You" and "the router" keep their meaning there.
-export function render(descriptor, tx, env, outer = {}) {
+// A descriptor is expanded once for each chain.
+const ready = new WeakMap();
+function forChain(descriptor, chainId) {
+  if (!ready.has(descriptor)) ready.set(descriptor, new Map());
+  const known = ready.get(descriptor);
+  if (!known.has(chainId)) known.set(chainId, expand(descriptor, chainId, refuse));
+  return known.get(chainId);
+}
+// A transaction without a `chainId` is one of Mainnet. `outer` is set when the call is one that another call carries:
+// "You" and "the router" keep their meaning there.
+export function render(file, { chainId = 1, ...tx }, env, outer = {}) {
+  const descriptor = forChain(file, chainId);
   // the contract called is named only when it is the router; any other is shown by its address
   const names = outer.names ?? { you: tx.from.toLowerCase(), router: descriptor.metadata?.contractName === 'Universal Router' ? tx.to.toLowerCase() : undefined };
   for (const [signature, spec] of Object.entries(descriptor.display.formats)) {
     const fn = FunctionFragment.from('function ' + signature);
     if (id(fn.format('sighash')).slice(0, 10) !== tx.input.slice(0, 10)) continue;
     describesCall(spec);
-    const scope = { descriptor, names, depth: outer.depth, tx: { ...tx, value: BigInt(tx.value) }, args: decodeTuple([...fn.inputs], '0x' + tx.input.slice(10)) };
+    const scope = { descriptor, names, depth: outer.depth, tx: { chainId, ...tx, value: BigInt(tx.value) }, args: decodeTuple([...fn.inputs], '0x' + tx.input.slice(10)) };
     prepare(spec.fields, scope.args);
     const out = []; show(spec.fields, scope, env, out);
     return { intent: spec.intent, fields: out };

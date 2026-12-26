@@ -9,7 +9,8 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { AbiCoder } from 'ethers';
 import solc from 'solc';
 import { createEVM } from '@ethereumjs/evm';
-import { build, buildPositions, POSITION_MANAGERS } from '../gen.mjs';
+import { build } from '../gen.mjs';
+import { find } from '../lookup.mjs';
 
 // The work is shared between three threads, each with a third of the inputs and of the types. This one adds up.
 if (isMainThread) {
@@ -29,7 +30,7 @@ const at = (file) => new URL(`../${file}`, import.meta.url), json = (file) => JS
 const coder = AbiCoder.defaultAbiCoder();
 
 // The reader keeps its decoder to itself, so this works on a copy that exports it and reports what it is given.
-const source = fs.readFileSync(at('reader.mjs'), 'utf8');
+const source = fs.readFileSync(at('reader.mjs'), 'utf8').replace("'./expand.mjs'", "'../expand.mjs'");
 const opened = source.replace('function decodeTuple(params, hex) {', 'export const hook = { seen: null };\nexport function decodeTuple(params, hex) {\n  hook.seen?.(params, hex);');
 if (opened === source) throw new Error('decodeTuple has moved');
 const copy = `reader-copy-${part}.mjs`;
@@ -48,15 +49,14 @@ hook.seen = (params, hex) => {
 const collect = (descriptor, tx, env) => { try { render(descriptor, tx, env); } catch (e) { if (!(e instanceof Refused)) throw e; } };
 const CHAINS = { arbitrum: 42161, base: 8453, bsc: 56, optimism: 10, polygon: 137, unichain: 130 };
 const VERSIONS = { V1: '1.0', V1_2_V2Support: '1.2', V1_2_NoV2Support: '1.2', V2: '2.0', V2_1_1: '2.1', V2_1_2: '2.1', V2_2_0: '2.1' };
-const v3Positions = json('vendor/registry/calldata-UniswapV3NonfungiblePositionManager.json');
 const unzip = (file) => JSON.parse(zlib.gunzipSync(fs.readFileSync(at(file))));
 const samples = [[1, unzip('survey/sample.json.gz').txs]];
 for (const f of fs.readdirSync(at('survey/chains'))) { const s = unzip(`survey/chains/${f}`); samples.push([CHAINS[s.chain], s.txs]); }
+for (const f of fs.readdirSync(at('survey/calls'))) { const s = unzip(`survey/calls/${f}`); samples.push([s.chainId, s.txs]); }
 let calls = 0;
 for (const [chainId, txs] of samples) {
-  const called = { [POSITION_MANAGERS[chainId].v3.toLowerCase()]: v3Positions, [POSITION_MANAGERS[chainId].v4.toLowerCase()]: buildPositions(chainId) };
-  const env = { native: { symbol: 'native', decimals: 0 }, token: () => null, descriptor: (a) => called[a] }, descriptors = {};
-  for (const t of txs) { calls++; collect(descriptors[t.v] ??= build(VERSIONS[t.v], chainId), { from: t.from, to: t.to ?? '0x' + '00'.repeat(20), value: t.value, input: t.input }, env); }
+  const env = { native: { symbol: 'native', decimals: 0 }, token: () => null, descriptor: (a) => find(chainId, a) }, descriptors = {};
+  for (const t of txs) { calls++; collect(VERSIONS[t.v] ? descriptors[t.v] ??= build(VERSIONS[t.v]) : find(chainId, t.to), { chainId, from: t.from, to: t.to ?? '0x' + '00'.repeat(20), value: t.value, input: t.input }, env); }
 }
 const met = [...types.values()].reduce((n, t) => n + t.inputs.size, 0);
 const suite = json('cases/built-to-mislead.json');

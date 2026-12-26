@@ -5,34 +5,19 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-// The position managers each router is deployed with: script/deployParameters/Deploy*.s.sol of Uniswap/universal-router.
-// A descriptor has no per-deployment constant, so a file holds one chain when it names them.
-export const POSITION_MANAGERS = {
-  1: { v3: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', v4: '0xbD216513d74C8cf14cf4747E6AaA6420FF64ee9e' },
-  10: { v3: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', v4: '0x3C3Ea4B57a46241e54610e5f022E5c45859A1017' },
-  56: { v3: '0x7b8A01B39D58278b5DE7e48c8449c9f4F5170613', v4: '0x7A4a5c919aE2541AeD11041A1AEeE68f1287f95b' },
-  130: { v3: '0x943e6e07a7E8E791dAFC44083e54041D743C46E9', v4: '0x4529A01c7A0410167c5740C487A8DE60232617bf' },
-  137: { v3: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', v4: '0x1Ec2eBf4F37E7363FDfe3551602425af0B3ceef9' },
-  8453: { v3: '0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1', v4: '0x7C5f5A4bBd8fD63184577525326123B519429bDc' },
-  42161: { v3: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', v4: '0xd88F38F930b7952f2DB2432Cb002E7abbF3dD869' },
-};
+// The routers on each chain, and the position managers they are deployed with. check-deployments.mjs compares all of it
+// with the code on the chains.
+export const { chains: CHAINS, routers: ROUTERS, withoutV3: WITHOUT_V3 } = JSON.parse(fs.readFileSync(new URL('deployments.json', import.meta.url)));
+export const VERSIONS = Object.keys(ROUTERS);
+const deployments = (byChain) => ({ deployments: Object.entries(byChain).flatMap(([id, list]) => [list].flat().map((address) => ({ chainId: Number(id), address }))) });
+// One file serves every chain: a value that depends on the chain is in a map, whose key is the chain id.
+const map = (ids, value) => ({ $keyType: 'Chain ID', values: Object.fromEntries(ids.map((id) => [id, value(id)])) });
+const onThisChain = (name) => ({ map: `$.metadata.maps.${name}`, keyPath: '@.chainId' });
 
 const FLAG_SENDER = '0x0000000000000000000000000000000000000001'; // ActionConstants.MSG_SENDER
 const NATIVE = '0x0000000000000000000000000000000000000000'; // Constants.ETH, Currency.wrap(address(0))
 const WHOLE_BALANCE = '0x8000000000000000000000000000000000000000000000000000000000000000'; // ActionConstants.CONTRACT_BALANCE
 const MAX_U160 = '0xffffffffffffffffffffffffffffffffffffffff', MAX_U128 = '0xffffffffffffffffffffffffffffffff', MAX_U48 = '0xffffffffffff';
-
-const DEPLOYMENTS = {
-  '1.0': [{ chainId: 1, address: '0xEf1c6E67703c7BD7107eed8303Fbe6EC2554BF6B' }],
-  '1.2': [{ chainId: 1, address: '0x3fC91A3afd70395Cd496C647d5a6CC9D4B2b7FAD' }],
-  '2.0': [{ chainId: 1, address: '0x66a9893cc07d91d95644aedd05d03f95e1dba8af' }],
-  '2.1': [
-    { chainId: 1, address: '0x4C82D1fBFe28C977cBB58D8C7FF8FCF9F70a2cCA' },
-    { chainId: 1, address: '0x23617e59A5925b2A4Bf75d73ff6711cD0b29De85' },
-  ],
-  '2.3': [{ chainId: 1, address: '0x0000000000f3C8B616435Bd4CF6fd1486AFD02C8' }],
-};
-export const VERSIONS = Object.keys(DEPLOYMENTS);
 
 const inToken = (tokenPath, extra = {}) => ({ format: 'tokenAmount', params: { tokenPath, nativeCurrencyAddress: NATIVE, ...extra } });
 const inNative = (extra = {}) => ({ format: 'tokenAmount', params: { token: NATIVE, nativeCurrencyAddress: NATIVE, ...extra } });
@@ -106,9 +91,7 @@ const SENT = ['currency0', 'currency1'], RECEIVED = ['currency1', 'currency0'];
 const hook = (path) => ({ path, label: 'Pool hook', format: 'addressName', params: { types: ['contract'] }, visible: { ifNotIn: [NATIVE] } });
 const hookData = (path) => ({ path, label: 'Hook data', format: 'raw', visible: { ifNotIn: ['0x'] } });
 
-// The files written here are for Mainnet. Another chain has other position managers, and its own list of routers:
-// build(version, chainId) gives its descriptor without that list.
-export function build(version, chainId = 1) {
+export function build(version) {
   const v23 = version === '2.3', v21 = version === '2.1' || v23; // 2.3 reads the tuples of 2.1
   const recipient = mapped('Uniswap router');
   // An exact amount that the router moves. `form` shows it with its token, or says one of its values in words: 0 where it
@@ -122,7 +105,7 @@ export function build(version, chainId = 1) {
   // less and go through, until 2.3 (README, point 13).
   const output = v23 ? 'Exact Output' : 'Target Output';
   // The input of these commands is a whole call, selector included, that the router forwards to a position manager.
-  const forwarded = (manager) => ({ format: 'calldata', params: { callee: `$.metadata.constants.${manager}` } });
+  const forwarded = (manager) => ({ format: 'calldata', params: { callee: onThisChain(manager) } });
   const hop = v21 ? ',uint256[] minHopPriceX36' : '';
   const single = v21 ? ',uint256 minHopPriceX36' : '';
   const multi = v21 ? ',uint256[] minHopPriceX36' : '';
@@ -280,17 +263,21 @@ export function build(version, chainId = 1) {
   // the other, and so does the format. The high bit of that byte allows the step to fail while the rest goes on. It is
   // shown when it is set, before the step it is about: what such a step promises may not happen (README, point 12).
   const plain = Object.keys(cases).filter((k) => k !== '$default').map(Number).sort((a, b) => a - b);
+  const definitions = {
+    allowedToFail: { label: 'Allowed to Fail', format: 'enum', params: { $ref: '$.metadata.enums.allowedToFail', mask: '0x80' }, visible: { ifNotIn: plain } },
+    step: { label: 'Step', switch: { expression: { path: '#.commands.[]', mask }, cases } },
+  };
   const steps = { iteration: 'bundled', fields: [
-    { path: '#.commands.[]', label: 'Allowed to Fail', format: 'enum', params: { $ref: '$.metadata.enums.allowedToFail', mask: '0x80' }, visible: { ifNotIn: plain } },
-    { path: '#.inputs.[]', label: 'Step', switch: { expression: { path: '#.commands.[]', mask }, cases } },
-  ] };
+    { path: '#.commands.[]', $ref: '$.display.definitions.allowedToFail' }, { path: '#.inputs.[]', $ref: '$.display.definitions.step' } ] };
+  const ids = Object.keys(ROUTERS[version]);
   return {
     $schema: SCHEMA,
-    context: { $id: `Uniswap Universal Router ${version}`, contract: { deployments: chainId === 1 ? DEPLOYMENTS[version] : [] } },
+    context: { $id: `Uniswap Universal Router ${version}`, contract: deployments(ROUTERS[version]) },
     metadata: { owner: 'Uniswap Labs', contractName: 'Universal Router', info: { url: 'https://uniswap.org/' },
       enums: { allowedToFail: { '0x00': 'No', '0x80': 'Yes, the rest may continue' } },
-      ...(older ? {} : { constants: { v3PositionManager: POSITION_MANAGERS[chainId].v3, v4PositionManager: POSITION_MANAGERS[chainId].v4 } }) },
-    display: { formats: {
+      ...(older ? {} : { maps: {
+        v3PositionManager: map(ids, (id) => WITHOUT_V3[version]?.[id] ?? CHAINS[id].v3PositionManager), v4PositionManager: map(ids, (id) => CHAINS[id].v4PositionManager) } }) },
+    display: { definitions, formats: {
       'execute(bytes commands,bytes[] inputs,uint256 deadline)': { $id: 'execute with deadline', intent: 'Uniswap trade',
         fields: [NATIVE_AMOUNT, steps, { path: '#.deadline', label: 'Valid Until', format: 'date', params: { encoding: 'timestamp' } }] },
       'execute(bytes commands,bytes[] inputs)': { $id: 'execute', intent: 'Uniswap trade', fields: [NATIVE_AMOUNT, steps] },
@@ -316,7 +303,7 @@ export function build(version, chainId = 1) {
 // ETH again. The contract is also the collection of the position NFTs. For those functions the words are the registry's,
 // from its file for the v3 position manager.
 const STRICT_HEAD = '0x' + '40'.padStart(64, '0');
-export function buildPositions(chainId = 1) {
+export function buildPositions() {
   const raw = (path, label) => ({ path, label, format: 'raw' });
   const recipient = mapped('Position manager');
   const orZero = (path, label, zero, otherwise) => ({ path, label, ...on(path, { '0x00': zero, $default: otherwise }) });
@@ -369,7 +356,7 @@ export function buildPositions(chainId = 1) {
   const approval = (permit, details) => ({ intent: 'Approve', fields: [NATIVE_AMOUNT, ...details, address(`${permit}.spender`, 'Spender'), address('#.owner', 'Owner')] });
   return {
     $schema: SCHEMA,
-    context: { $id: 'Uniswap v4 Position Manager', contract: { deployments: [{ chainId, address: POSITION_MANAGERS[chainId].v4 }] } },
+    context: { $id: 'Uniswap v4 Position Manager', contract: deployments(Object.fromEntries(Object.entries(CHAINS).map(([id, chain]) => [id, chain.v4PositionManager]))) },
     metadata: { owner: 'Uniswap Labs', contractName: 'PositionManager', info: { url: 'https://uniswap.org/' }, enums: { operatorAccess: { true: 'Grant', false: 'Revoke' } } },
     display: { formats: {
       'modifyLiquidities(bytes unlockData,uint256 deadline)': { $id: 'modify liquidities', intent: 'Manage liquidity', fields: [

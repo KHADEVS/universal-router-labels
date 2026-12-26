@@ -5,7 +5,10 @@
 //     that contains it, has to show a list;
 //   - a bundle contains no other bundle;
 //   - two keys of a `switch` do not match the same value;
+//   - a map whose key is the chain has a value for every chain of the file, which is unusable on the others;
 //   - `$index` does not exist any more.
+
+import { missingChains, withoutDefinitions } from './expand.mjs';
 
 const plain = (path) => path.replace(/^[#~]\./, '');
 const anyElement = (path) => plain(path).replace(/\.\[[^\]]*\]/g, '.[]');
@@ -73,7 +76,9 @@ export function problems(descriptor) {
       if (f.fields) walk(f.fields, at, here, inBundle || bundle);
     }
   }
-  for (const [signature, spec] of Object.entries(descriptor.display?.formats ?? {})) {
+  found.push(...missingChains(descriptor));
+  // a shared definition is checked in each place that names it
+  for (const [signature, spec] of Object.entries(withoutDefinitions(descriptor).display.formats)) {
     if (spec.switch) dispatch(spec.switch, signature, false);
     if (spec.fields) walk(spec.fields, signature, false);
   }

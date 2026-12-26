@@ -4,6 +4,9 @@ import test, { after } from 'node:test';
 import { AbiCoder, Interface, id } from 'ethers';
 import { render, Refused } from './reader.mjs';
 import { problems } from './rules.mjs';
+import { expand } from './expand.mjs';
+import { CHAINS as DEPLOYED } from './gen.mjs';
+import { byContract, find } from './lookup.mjs';
 
 const c = AbiCoder.defaultAbiCoder();
 const load = (v) => JSON.parse(fs.readFileSync(`descriptors/universal-router-${v}.json`));
@@ -55,7 +58,7 @@ const keep = (d, t, outcome) => {
   if (!router && d !== DPM) return; // a descriptor altered for a test is not a case
   // A wallet finds a descriptor by the address that is called. The reader takes the one it is given, so a case that
   // reads a call with the descriptor of another contract would be one that no wallet can reproduce.
-  assert.ok(d.context.contract.deployments.some((x) => x.address.toLowerCase() === t.to.toLowerCase()), `${current}: ${t.to} is not a contract of the descriptor that reads it`);
+  assert.ok(d.context.contract.deployments.some((x) => x.chainId === 1 && x.address.toLowerCase() === t.to.toLowerCase()), `${current}: ${t.to} is not a contract of the descriptor that reads it`);
   // without a router, the call goes straight to a contract that the routers call too
   kept.push({ name: current, ...(router ? { router } : {}), tx: { from: t.from, to: t.to, value: '0x' + BigInt(t.value).toString(16), input: t.input }, ...outcome });
 };
@@ -684,6 +687,58 @@ it('2.3: a nested execution is refused: it is for a contract, not for a person',
   }
 });
 
+// --- other chains: one file for all of them ---
+// These calls are not kept as cases: those are all of Mainnet.
+const forwarded = (chainId, command, router) => {
+  const asked = [], { to } = router;
+  const call = '0xac9650d8' + strip(c.encode(['bytes[]'], [[]])); // multicall([])
+  try { render(router.file, { ...tx(command, [call], { to }), chainId }, { ...env, descriptor: (a) => { asked.push(a); return undefined; } }); } catch (e) { if (!(e instanceof Refused)) throw e; }
+  return asked;
+};
+test('a forwarded call is read with the position manager of its chain', () => {
+  let n = 0;
+  for (const file of [D20, D21, D23]) for (const { chainId, address } of file.context.contract.deployments) {
+    const v3 = chainId === 1868 && file === D20 ? '0x8702463e73f74d0b6765abceb314ef07acb92650' : DEPLOYED[chainId].v3PositionManager.toLowerCase();
+    const v4 = DEPLOYED[chainId].v4PositionManager.toLowerCase(), router = { file, to: address.toLowerCase() };
+    assert.deepEqual(['0x11', '0x12', '0x14'].map((k) => forwarded(chainId, k, router)), [[v3], [v3], [v4]]);
+    n++;
+  }
+  assert.equal(n, [D20, D21, D23].reduce((k, d) => k + d.context.contract.deployments.length, 0));
+});
+test('a wallet finds one descriptor for each contract, and the v4 position manager on every chain', () => {
+  for (const d of [...ROUTERS.map(([x]) => x), DPM]) for (const x of d.context.contract.deployments) assert.equal(find(x.chainId, x.address).context.$id, d.context.$id);
+  for (const [id, chain] of Object.entries(DEPLOYED)) assert.equal(find(id, chain.v4PositionManager).context.$id, DPM.context.$id);
+  // the same address can hold another version on another chain, or another contract
+  const at = (id, a) => find(id, a)?.context.$id ?? 'nothing';
+  assert.deepEqual([at(137, '0x643770E279d5D0733F21d6DC03A8efbABf3255B4'), at(56, '0xDc264714F68d84CF29BC605589405E78bDBE7C9f'), at(8453, '0xDc264714F68d84CF29BC605589405E78bDBE7C9f')],
+    ['Uniswap Universal Router 1.2', 'Uniswap Universal Router 2.1', 'nothing']);
+  assert.throws(() => byContract([D20, D21, D20]), /two descriptors for 1:0x66a9893cc07d91d95644aedd05d03f95e1dba8af/);
+});
+test('a call that the router forwards is on the same chain as the call of the router', () => {
+  const called = { display: { formats: { 'multicall(bytes[] data)': { intent: 'Called', fields: [{ path: '@.chainId', label: 'Network', format: 'chainId' }] } } } };
+  const lines = (chainId) => flat(render(D20, { ...tx('0x12', ['0xac9650d8' + strip(c.encode(['bytes[]'], [[]]))]), ...chainId }, { ...env, descriptor: () => called }));
+  assert.equal(lines({ chainId: 8453 })[0], 'Network: Base');
+  assert.equal(lines({})[0], 'Network: chain 1');
+});
+test('the 2.0 router of Soneium has no v3: a call to its position manager is refused', () => {
+  const t = { ...tx('0x12', ['0xac9650d8'], { to: '0x4cded7edf52c8aa5259a54ec6a3ce7c6d2a455df' }), chainId: 1868 };
+  assert.throws(() => render(D20, t, { ...env, descriptor: (a) => find(1868, a) }), /no descriptor for the contract called, 0x8702463e/);
+});
+test('a file without a value for the chain is not used at all', () => {
+  const swap = tx('0x00', [v3(path(DAI, 500, USDC))]);
+  assert.equal(render(D20, { ...swap, chainId: 10 }, env).fields.length, 2);
+  assert.throws(() => render(D20, { ...swap, chainId: 5 }, env), /no value for chain 5 in \$\.metadata\.maps\.v3PositionManager/);
+});
+test('a field keeps what it says itself over the definition it names', () => {
+  const shared = { label: 'Amount', format: 'tokenAmount', params: { token: DAI, message: 'All' } };
+  const file = (field, definitions = { amount: shared }) => ({ metadata: {}, display: { definitions, formats: { 'f(uint256 a)': { intent: 'F', fields: [field] } } } });
+  const [x] = expand(file({ path: '#.a', $ref: '$.display.definitions.amount', label: 'Sent', params: { message: 'Everything' } }), 1).display.formats['f(uint256 a)'].fields;
+  assert.deepEqual(x, { label: 'Sent', format: 'tokenAmount', params: { token: DAI, message: 'Everything' }, path: '#.a' });
+  assert.throws(() => expand(file({ path: '#.a', $ref: '$.display.definitions.other' }), 1), /no definition/);
+  const loop = { again: { switch: { expression: { path: '#.a' }, cases: { '0x00': { '(uint256 b)': { fields: [{ path: '~.b', $ref: '$.display.definitions.again' }] } } } } } };
+  assert.throws(() => expand(file({ path: '#.a', $ref: '$.display.definitions.again' }, loop), 1), /contains itself/);
+});
+
 // --- the rules of the draft that its JSON schema does not check ---
 test('the descriptors follow the rules that the schema cannot check', () => {
   for (const [d, name] of [...VERSIONS, [DPM, 'positions']]) assert.deepEqual(problems(d), [], name);
@@ -697,8 +752,11 @@ test('a descriptor that breaks one of these rules is found', () => {
   assert.match(change(D20, '{"path":"~.transfers.[]","fields"', '{"iteration":"bundled","fields"')[0], /a bundle inside a bundle/);
   // the entry `first` gets a field that shows it, and keeps its own `visible`
   const twice = JSON.parse(JSON.stringify(D20));
-  for (const f of Object.values(twice.display.formats)) Object.values(f.fields.find((x) => x.iteration).fields[1].switch.cases['0x00'])[0].fields.push({ path: '~.path.first', label: 'Token' });
+  Object.values(twice.display.definitions.step.switch.cases['0x00'])[0].fields.push({ path: '~.path.first', label: 'Token' });
   assert.match(problems(twice)[0], /path\.first is shown by a field, and carries its own display/);
+  const missing = JSON.parse(JSON.stringify(D20));
+  delete missing.metadata.maps.v4PositionManager.values[8453];
+  assert.deepEqual(problems(missing), ['$.metadata.maps.v4PositionManager has no value for chain 8453']);
 });
 
 // Each run rewrites cases/built-to-mislead.json; cases.mjs replays it, and CI checks it is the committed one.

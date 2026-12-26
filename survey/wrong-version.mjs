@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { render, Refused } from '../reader.mjs';
-const load = (v) => JSON.parse(fs.readFileSync(new URL(`../descriptors/universal-router-${v}.json`, import.meta.url)));
+import { withoutDefinitions } from '../expand.mjs';
+const load = (v) => withoutDefinitions(JSON.parse(fs.readFileSync(new URL(`../descriptors/universal-router-${v}.json`, import.meta.url))));
 // the mask and the extra command are left as they are: only the v4 tuples matter here
 const D = { '2.0': load('2.0'), '2.1': load('2.1') };
 const sample = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('sample.json.gz', import.meta.url))));
