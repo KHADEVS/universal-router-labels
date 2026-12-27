@@ -108,8 +108,11 @@ export function build(version) {
   // What an exact-output swap asks for. A v3 swap delivers it or fails, on every router. A v2 or v4 swap may deliver
   // less and go through, until 2.3 (README, point 13).
   const output = v23 ? 'Exact Output' : 'Target Output';
-  // The input of these commands is a whole call, selector included, that the router forwards to a position manager.
-  const forwarded = (manager) => ({ format: 'calldata', params: { callee: onThisChain(manager) } });
+  // The input of these commands is a whole call, selector included, that the router forwards to a position manager. The
+  // descriptors of both managers show the ETH sent with the call, `@.value`, and in a call inside a call that has a value
+  // only if the field gives one. The router sends none with 0x11 and 0x12. With 0x14 it sends all that it holds, which no
+  // argument says: the amount stays 0, and the line before the call says it (README, point 8).
+  const forwarded = (manager) => ({ format: 'calldata', params: { callee: onThisChain(manager), amount: 0 } });
   const hop = v21 ? ',uint256[] minHopPriceX36' : '';
   const single = v21 ? ',uint256 minHopPriceX36' : '';
   const multi = v21 ? ',uint256[] minHopPriceX36' : '';
@@ -215,8 +218,9 @@ export function build(version) {
     '0x14': forwarded('v4PositionManager'),
     // A sub-plan is the router calling its own execute(commands, inputs): the input holds the arguments of that call, and
     // `selector` puts the function before them. The router keeps its lock through the call, so 0x…01 still means the
-    // signer: `spenderPath` hands the signer on as the sender, which would otherwise be the router (README, point 6).
-    '0x21': { format: 'calldata', params: { calleePath: '@.to', selector: EXECUTE, spenderPath: '@.from' } },
+    // signer: `spenderPath` hands the signer on as the sender, which would otherwise be the router. It sends itself no ETH
+    // with that call: what it holds is already there (README, point 6).
+    '0x21': { format: 'calldata', params: { calleePath: '@.to', selector: EXECUTE, amount: 0, spenderPath: '@.from' } },
     ...(v21 ? { '0x07': { '(address token,address recipient,uint256 portion)': { intent: 'Fee', fields: [
       percent('~.portion', 'Fee', 16), all('Fee Taken from', whole.message, '~.token'), recipient('~.recipient', 'Fee Recipient') ] } } } : {}),
     // A deposit into the Across bridge. The router passes `depositor` and `recipient` to the pool as they are:

@@ -1004,6 +1004,7 @@
               "params": {
                 "calleePath": "@.to",
                 "selector": "0x24856bc3",
+                "amount": 0,
                 "spenderPath": "@.from"
               }
             },

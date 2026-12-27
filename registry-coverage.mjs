@@ -29,7 +29,7 @@ function breakages(descriptor) {
       if (k === 'format' && v !== 'raw' && v !== 'customEncoding') add(here, 'raw', (p) => { p[k] = 'raw'; });
       if (k === 'types' && v.includes('token')) add(here, 'not a token', (p) => { p[k] = ['contract']; });
       if (k === 'tokenPath' && otherToken(v)) add(here, 'the other token', (p) => { p[k] = otherToken(v); });
-      if (['mask', 'senderAddress', 'operation', 'spenderPath', 'chainIdPath', 'collectionPath'].includes(k)) add(here, 'left out', leaveOut);
+      if (['mask', 'senderAddress', 'operation', 'amount', 'spenderPath', 'chainIdPath', 'collectionPath'].includes(k)) add(here, 'left out', leaveOut);
       if (k === 'cases') for (const c of Object.keys(v)) add([...here, c], v[c] === 'reject' ? 'not refused' : 'case left out', leaveOut);
       if (k === 'visible' && field) {
         add(here, 'always shown', leaveOut);

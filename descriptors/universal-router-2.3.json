@@ -2129,7 +2129,8 @@
                 "callee": {
                   "map": "$.metadata.maps.v3PositionManager",
                   "keyPath": "@.chainId"
-                }
+                },
+                "amount": 0
               }
             },
             "0x12": {
@@ -2138,7 +2139,8 @@
                 "callee": {
                   "map": "$.metadata.maps.v3PositionManager",
                   "keyPath": "@.chainId"
-                }
+                },
+                "amount": 0
               }
             },
             "0x14": {
@@ -2147,7 +2149,8 @@
                 "callee": {
                   "map": "$.metadata.maps.v4PositionManager",
                   "keyPath": "@.chainId"
-                }
+                },
+                "amount": 0
               }
             },
             "0x21": {
@@ -2155,6 +2158,7 @@
               "params": {
                 "calleePath": "@.to",
                 "selector": "0x24856bc3",
+                "amount": 0,
                 "spenderPath": "@.from"
               }
             },

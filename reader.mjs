@@ -176,7 +176,7 @@ function format(f, value, scope, env) {
       // keys match by value: `true` or 1 for a boolean, and an integer written in any way
       const names = read(p.$ref, scope), v = p.mask ? value & BigInt(p.mask) : BigInt(value);
       const number = (x) => BigInt(/^true$/i.test(x) ? 1 : /^false$/i.test(x) ? 0 : x);
-      return names[Object.keys(names).find((x) => number(x) === v)] ?? refuse(`no name for ${v} in ${p.$ref}`);
+      return names[Object.keys(names).find((x) => number(x) === v)] ?? `${value} (meaning unknown)`; // shown, not refused
     }
     case 'chainId': return env.chain?.(Number(value)) ?? `chain ${value}`;
     case 'raw': return String(value);
@@ -295,13 +295,12 @@ function embedded(params, payload, scope, env) {
   if (!descriptor) refuse('no descriptor for the contract called, ' + callee);
   if ((scope.depth ?? 0) >= MAX_DEPTH) refuse('calls nested too deep');
   const input = p.selector ? p.selector + payload.slice(2) : payload;
-  // In a call, the contract that makes it is the sender and no value goes with it, unless the field says otherwise. With
-  // command 0x14 the router sends all the ETH it holds. No argument has that amount, so the call is shown without a value,
-  // and the descriptor has a line before it that says so (README, point 8). In a delegatecall the sender, the contract and
-  // the value stay those of the outer call.
+  // In a call, the contract that makes it is the sender, unless the field names another, and `@.value` is the amount that
+  // the field gives. If it gives none, `@.value` has no value, and a descriptor that reads it is refused for this call. In
+  // a delegatecall the sender, the contract and the value stay those of the outer call.
   const from = p.spenderPath ? read(p.spenderPath, scope) : p.spender ?? scope.tx.to;
-  const value = p.amountPath ? BigInt(read(p.amountPath, scope)) : BigInt(p.amount ?? 0);
-  const inner = delegated ? { ...scope.tx, input } : { chainId: scope.tx.chainId, from, to: callee, value, input };
+  const value = p.amountPath ? read(p.amountPath, scope) : p.amount;
+  const inner = delegated ? { ...scope.tx, input } : { chainId: scope.tx.chainId, from, to: callee, input, ...(value === undefined ? {} : { value }) };
   const call = render(descriptor, inner, env, { names: scope.names, depth: (scope.depth ?? 0) + 1 });
   return { label: call.intent, steps: call.fields, call };
 }
@@ -324,7 +323,8 @@ export function render(file, { chainId = 1, ...tx }, env, outer = {}) {
     const fn = FunctionFragment.from('function ' + signature);
     if (id(fn.format('sighash')).slice(0, 10) !== tx.input.slice(0, 10)) continue;
     describesCall(spec);
-    const scope = { descriptor, names, depth: outer.depth, tx: { chainId, ...tx, value: BigInt(tx.value) }, args: decodeTuple([...fn.inputs], '0x' + tx.input.slice(10)) };
+    const value = 'value' in tx ? { value: BigInt(tx.value) } : {}; // a call inside a call may have none
+    const scope = { descriptor, names, depth: outer.depth, tx: { chainId, ...tx, ...value }, args: decodeTuple([...fn.inputs], '0x' + tx.input.slice(10)) };
     prepare(spec.fields, scope.args);
     const out = []; show(spec.fields, scope, env, out);
     return { intent: spec.intent, sentence: sentence(spec, scope, env), owner: descriptor.metadata?.owner, fields: out };

@@ -640,6 +640,22 @@ test('a sub-plan is one step, a call to the router itself', () => {
   const [step] = render(D20, tx('0x21', [subPlan]), env).fields;
   assert.deepEqual([step.group, step.label, step.steps[0].label], ['Step', 'Uniswap trade', 'Collect']);
 });
+test('a call inside a call has the ETH that its field gives, and to give none is not to give 0', () => {
+  // Without an amount `@.value` has no value there, and it is the first thing that both descriptors read.
+  for (const [command, input] of [['0x21', subPlan], ['0x14', liquidity('0x', [])]]) {
+    const lines = (amount) => {
+      const d = structuredClone(D20), { params } = d.display.definitions.step.switch.cases[command];
+      delete params.amount; Object.assign(params, amount);
+      return flat(render(d, tx(command, [input]), env));
+    };
+    assert.deepEqual(lines({ amount: 0 }), flat(render(D20, tx(command, [input]), env)));
+    assert.deepEqual(lines({ amount: 5 }).filter((x) => !lines({ amount: 0 }).includes(x)), ['Native Amount: 0.000000000000000005 ETH']);
+    assert.throws(() => lines({}), (e) => e instanceof Refused && /path @\.value/.test(e.message));
+  }
+  // a multicall is a delegatecall: it keeps the ETH of the call around it, and an amount would mean nothing
+  const inside = (x) => (!x || typeof x !== 'object' ? [] : [...(x.format === 'calldata' ? [x.params] : []), ...Object.values(x).flatMap(inside)]);
+  for (const [d, name] of [...VERSIONS, [DPM, 'positions']]) for (const p of inside(d.display)) assert.equal('amount' in p, p.operation !== 'DELEGATECALL', name);
+});
 it('sub-plans nested too deep are refused', () => {
   let sub = c.encode(['bytes', 'bytes[]'], ['0x00', [v3(path(DAI, 500, USDC))]]);
   for (let i = 0; i < 5; i++) sub = c.encode(['bytes', 'bytes[]'], ['0x21', [sub]]);
@@ -777,6 +793,12 @@ test('a field keeps what it says itself over the definition it names', () => {
 test('a parameter can name a constant of the file', () => {
   const calls = new Interface(['function unwrapWETH9(uint256,address)']); // the registry's file for the v3 position manager
   assert.deepEqual(flat(render(CALLED[V3_POSITIONS], { from: ME, to: V3_POSITIONS, value: 0n, input: calls.encodeFunctionData('unwrapWETH9', [10n ** 18n, ME]) }, env)), ['Minimum to Unwrap: 1 WETH', 'Recipient: You']);
+});
+test('a value that an enum does not name is shown, and said to be unknown', () => {
+  const calls = new Interface(['function f(uint8)']), params = { $ref: '$.metadata.enums.modes' };
+  const file = { metadata: { enums: { modes: { 1: 'Stable' } } }, display: { formats: { 'f(uint8 mode)': { intent: 'F', fields: [{ path: '#.mode', label: 'Mode', format: 'enum', params }] } } } };
+  const line = (mode) => flat(render(file, { from: ME, to: BAD, value: 0n, input: calls.encodeFunctionData('f', [mode]) }, env))[0];
+  assert.deepEqual([line(1), line(2)], ['Mode: Stable', 'Mode: 2 (meaning unknown)']);
 });
 test('a format or an entry that the reader does not know is refused, not left out', () => {
   const calls = new Interface(['function f(bytes)']), file = (field) => ({ metadata: {}, display: { formats: { 'f(bytes data)': { intent: 'F', fields: [{ path: '#.data', ...field }] } } } });
